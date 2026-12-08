@@ -3,7 +3,8 @@
 // Các tab: CÔNG TẮC (giám sát SA..SD + gán chế độ bay cho từng vị trí) · HIỆU CHỈNH
 // (phiên hiệu chỉnh trên STM32: chọn kênh → BẮT ĐẦU → quét → CHỤP TÂM → ÁP DỤNG)
 // · KÊNH (CH1..CH8 + đảo chiều) · CẤU HÌNH (cần lái qua radio / Pi, giá trị giữ,
-// xuất RC, LƯU / BỎ THAY ĐỔI / MẶC ĐỊNH, thoát ứng dụng) · WI-FI (WifiPage.qml).
+// xuất RC, LƯU / BỎ THAY ĐỔI / MẶC ĐỊNH, thoát ứng dụng) · WI-FI (WifiPage.qml)
+// · NẠP FW (FirmwarePage.qml: E77 / STM32 qua SWD).
 // Thao tác nguy hiểm đều hỏi xác nhận
 // (PI_UI_AGENT_GUIDE.md §6). Số liệu từ context property `rc` (RcViewModel).
 // Nút ≥ 34px logic (~50px thật trên màn 1280×720) cho dễ chạm.
@@ -71,7 +72,8 @@ Rectangle {
 
             Repeater {
                 model: [ { k: "SW", t: "CÔNG TẮC" }, { k: "CAL", t: "HIỆU CHỈNH" },
-                         { k: "CH", t: "KÊNH" }, { k: "CFG", t: "CẤU HÌNH" }, { k: "WIFI", t: "WI-FI" } ]
+                         { k: "CH", t: "KÊNH" }, { k: "CFG", t: "CẤU HÌNH" }, { k: "WIFI", t: "WI-FI" },
+                         { k: "FW", t: "NẠP FW" } ]
                 delegate: Rectangle {
                     required property var modelData
                     readonly property bool sel: root.tab === modelData.k
@@ -141,7 +143,7 @@ Rectangle {
         StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: ["SW", "CAL", "CH", "CFG", "WIFI"].indexOf(root.tab)
+            currentIndex: ["SW", "CAL", "CH", "CFG", "WIFI", "FW"].indexOf(root.tab)
 
             // ════════ CÔNG TẮC ══════════════════════════════════════════════
             ColumnLayout {
@@ -725,6 +727,9 @@ Rectangle {
 
             // ════════ WI-FI ═════════════════════════════════════════════════
             WifiPage {}
+
+            // ════════ NẠP FW (E77 / STM32 qua SWD) ══════════════════════════
+            FirmwarePage {}
         }
     }
 

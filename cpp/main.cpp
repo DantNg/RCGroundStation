@@ -8,7 +8,9 @@
 // Cửa sổ mở ở trạng thái chưa kết nối; chọn đường truyền (UDP/TCP/Serial) rồi
 // Kết nối. Thử không cần phần cứng: chạy bộ mô phỏng rồi kết nối UDP cổng 14550.
 #include "app/controller.h"
+#include "app/firmware_flasher.h"
 #include "app/update_manager.h"
+#include "board/board_link.h"
 #include "bridge/backend.h"
 #include "bridge/rc_view_model.h"
 #include "bridge/telemetry_view_model.h"
@@ -58,10 +60,22 @@ int main(int argc, char *argv[])
                                ? qEnvironmentVariable("LITEGCS_RC_PORT") : config.rcPort;
     gcs::bridge::RcViewModel rc(&controller, rcPort);
 
+    // MCU bo mạch v2.x (khung A5 5A): pin tay cầm. Nhường cổng khi MAVLink serial dùng nó.
+    const QString boardPort = qEnvironmentVariableIsSet("LITEGCS_BOARD_PORT")
+                                  ? qEnvironmentVariable("LITEGCS_BOARD_PORT") : config.boardPort;
+    gcs::board::BoardLink board(boardPort);
+    QObject::connect(&backend, &gcs::bridge::Backend::serialPortInUse, &board,
+                     &gcs::board::BoardLink::setBlockedPort);
+
+    // Nạp firmware E77 / STM32 qua SWD (openocd trên GPIO của Pi).
+    gcs::app::FirmwareFlasher flasher;
+
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("telemetry"), &telemetry);
     engine.rootContext()->setContextProperty(QStringLiteral("backend"), &backend);
     engine.rootContext()->setContextProperty(QStringLiteral("rc"), &rc);
+    engine.rootContext()->setContextProperty(QStringLiteral("board"), &board);
+    engine.rootContext()->setContextProperty(QStringLiteral("flasher"), &flasher);
     gcs::net::WifiManager wifi;
     engine.rootContext()->setContextProperty(QStringLiteral("wifi"), &wifi);
     gcs::app::UpdateManager updater;

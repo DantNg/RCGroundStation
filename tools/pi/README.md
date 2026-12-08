@@ -36,3 +36,25 @@ Nút **KIỂM TRA** trong dòng PHẦN MỀM chạy kiểm tra ngay, không ph�
 | `failed` | cần xử lý tay (nhánh lệch, file sửa tay bị trùng, build lỗi) |
 
 Image Buildroot (thư mục `buildroot/`) không dùng cơ chế này, vì image đó không có git và trình biên dịch.
+
+# Nạp firmware E77 / STM32 qua SWD (tab ⚙ → NẠP FW)
+
+Bo tay điều khiển v2.1 nối SWD của hai chip vào GPIO của Pi. App gọi `openocd` (driver `linuxgpiod`) để nạp:
+
+| Chip | SWCLK | SWDIO | NRST | Target openocd |
+|---|---|---|---|---|
+| E77 (mLRS, STM32WLE5) | GPIO26 | GPIO6 | GPIO13 | `stm32wlx` |
+| STM32 tay cầm | GPIO24 | GPIO25 | không nối | `stm32f7x` (F722) hoặc `stm32f4x`, chọn F7/F4 trong app |
+
+Cài một lần trên mỗi Pi:
+
+```bash
+sudo apt install openocd      # cần bản ≥ 0.12 (Raspberry Pi OS trixie đã đủ)
+```
+
+Chép file `.hex` / `.elf` / `.bin` vào hai thư mục (app tự tạo nếu chưa có):
+
+- `~/firmware/e77`: firmware mLRS cho E77. Tay điều khiển dùng bản **TX**; app cảnh báo khi tên file có `rx`.
+- `~/firmware/stm32`: firmware MCU tay cầm.
+
+File `.bin` được ghi từ `0x08000000`. File `.hex` / `.elf` tự mang địa chỉ. Nút NẠP bị khoá khi drone đang ARM.

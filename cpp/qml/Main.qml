@@ -73,6 +73,8 @@ ApplicationWindow {
             property string mainView: "MAP"
             // trang cài đặt RC (⚙ trên thanh trạng thái)
             property bool settingsOpen: Qt.application.arguments.indexOf("--rc-setup") >= 0
+            // hộp chọn đường truyền mở bằng ↻ LINK (kể cả khi đang kết nối)
+            property bool linkDialogOpen: Qt.application.arguments.indexOf("--link-dialog") >= 0
 
             ColumnLayout {
                 anchors.fill: parent
@@ -84,6 +86,7 @@ ApplicationWindow {
                     settingsOpen: device.settingsOpen
                     onSettingsRequested: device.settingsOpen = !device.settingsOpen
                     onUpdateRequested: { rcSettings.tab = "CFG"; device.settingsOpen = true }
+                    onLinkRequested: { device.settingsOpen = false; device.linkDialogOpen = true }
                 }
 
                 RowLayout {
@@ -119,10 +122,22 @@ ApplicationWindow {
                 anchors.horizontalCenterOffset: -67 // canh giữa vùng xem (trừ rail 134)
             }
 
-            // ── thẻ kết nối (giữa, khi chưa kết nối) ───────────────────────
+            // ── thẻ kết nối: giữa màn khi chưa kết nối, hoặc khi bấm ↻ LINK ─
+            // nền mờ khi mở tay (đang có link): chạm ra ngoài để đóng
+            Rectangle {
+                anchors.fill: parent
+                anchors.topMargin: 38
+                visible: device.linkDialogOpen && telemetry.connected && !device.settingsOpen
+                color: "#99000000"
+                z: 90
+                MouseArea { anchors.fill: parent; onClicked: device.linkDialogOpen = false }
+            }
             ConnectionCard {
                 anchors.centerIn: parent
-                visible: !telemetry.connected && !device.settingsOpen
+                visible: (!telemetry.connected || device.linkDialogOpen) && !device.settingsOpen
+                manual: device.linkDialogOpen
+                z: 91
+                onCloseRequested: device.linkDialogOpen = false
             }
 
             // ── cài đặt RC: phủ mọi thứ dưới thanh trạng thái ─────────────

@@ -45,8 +45,10 @@ set(SOURCES
     src/app/link_manager.cpp
     src/app/controller.cpp
     src/app/update_manager.cpp
+    src/app/firmware_flasher.cpp
 
     src/rc/rc_link.cpp
+    src/board/board_link.cpp
 
     src/bridge/telemetry_view_model.cpp
     src/bridge/backend.cpp
@@ -102,6 +104,8 @@ qt_add_qml_module(LiteGCS
         qml/RcSettings.qml
         qml/WifiPage.qml
         qml/OnScreenKeyboard.qml
+        qml/BatteryBadge.qml
+        qml/FirmwarePage.qml
     RESOURCES
         qml/fonts/JetBrainsMono-Regular.ttf
         qml/fonts/ChakraPetch-Medium.ttf

@@ -29,6 +29,16 @@ struct AppConfig {
     QString rcPort;
 #endif
 
+    // Cổng UART tới MCU bo mạch v2.x (STM32, khung A5 5A — đọc pin tay cầm).
+    // Trên bo v2.1 là /dev/ttyAMA0 (MAVLink đi E77 LPUART ở ttyAMA3). Bo cũ dùng
+    // ttyAMA0 cho radio MAVLink: khi MAVLink serial mở cùng cổng thì đầu đọc pin
+    // tự nhường. Để trống để tắt. Biến môi trường LITEGCS_BOARD_PORT ghi đè.
+#ifdef Q_OS_LINUX
+    QString boardPort = QStringLiteral("/dev/ttyAMA0");
+#else
+    QString boardPort;
+#endif
+
     // Vai trò của bản dựng này trong hệ phân cấp: "admin" | "controller" |
     // "viewer". Quyết định quyền điều khiển (xem domain/roles.h).
     QString role = QStringLiteral("admin");

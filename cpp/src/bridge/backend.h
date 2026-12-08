@@ -49,6 +49,8 @@ public:
 
 signals:
     void savedLinkChanged();
+    // cổng serial MAVLink sắp mở ("" = MAVLink không còn dùng serial)
+    void serialPortInUse(const QString &port);
 
 private:
     void openWith(AppConfig cfg);

@@ -50,6 +50,7 @@ AppConfig AppConfig::load()
     if (o.contains("tcp_port"))        cfg.tcpPort = o.value("tcp_port").toInt(cfg.tcpPort);
     if (o.contains("role"))            cfg.role = o.value("role").toString(cfg.role);
     if (o.contains("rc_port"))         cfg.rcPort = o.value("rc_port").toString(cfg.rcPort);
+    if (o.contains("board_port"))      cfg.boardPort = o.value("board_port").toString(cfg.boardPort);
     return cfg;
 }
 
@@ -65,6 +66,7 @@ void AppConfig::save() const
     o["tcp_port"] = tcpPort;
     o["role"] = role;
     o["rc_port"] = rcPort;
+    o["board_port"] = boardPort;
     QFile f(configPath());
     if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
         f.write(QJsonDocument(o).toJson(QJsonDocument::Indented));

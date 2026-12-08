@@ -58,6 +58,8 @@ void Backend::openWith(AppConfig cfg)
     m_config = cfg;
     m_config.save(); // nhớ đường truyền vừa dùng
     emit savedLinkChanged();
+    // báo trước khi mở để ai đang giữ cùng cổng serial (đầu đọc pin bo mạch) nhường ra
+    emit serialPortInUse(m_config.connectionType == QLatin1String("serial") ? m_config.serialPort : QString());
     m_controller->connect(m_config.connectionString(), m_config.baud, m_config.label());
 }
 
@@ -90,6 +92,7 @@ void Backend::connectSerial(const QString &portName, int baud)
 void Backend::disconnect()
 {
     m_controller->disconnect();
+    emit serialPortInUse(QString());
 }
 
 void Backend::reconnect()

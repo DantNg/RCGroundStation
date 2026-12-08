@@ -1,7 +1,9 @@
 // Thẻ kết nối — nổi giữa màn khi chưa có link.
 // Trên cùng: đường truyền lần trước + nút KẾT NỐI LẠI (một chạm). Dưới: chọn
 // UDP / TCP / SERIAL bằng chip lớn cho màn cảm ứng (không dùng ComboBox/SpinBox
-// mặc định). Cổng serial của tay cầm RC (rc.portName) bị khoá để không chọn nhầm.
+// mặc định). Cổng serial của tay cầm RC (rc.portName) và của MCU bo mạch đang gửi
+// khung (board.portName) bị khoá để không chọn nhầm. Mở lại bất cứ lúc nào bằng
+// nút ↻ LINK trên thanh trạng thái (manual = true → có nút ✕ đóng).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -23,20 +25,28 @@ Rectangle {
     property int udpPort: saved.udpPort || 14550
     property int tcpPort: saved.tcpPort || 5760
 
+    // mở bằng nút ↻ LINK trên thanh trạng thái (có thể đang kết nối) → có nút đóng
+    property bool manual: false
+    signal closeRequested()
+
     readonly property var bauds: [57600, 115200, 230400, 460800, 921600]
     readonly property string rcPortName: rc.portName.replace("/dev/", "")
-    readonly property bool canConnect: mode !== "serial" || (port !== "" && port !== rcPortName)
+    // cổng MCU bo mạch v2.x (đọc pin) — chỉ khoá khi thật sự đang nhận khung từ bo
+    readonly property string boardPortName: board.connected ? board.portName.replace("/dev/", "") : ""
+    function portLock(p) { return p === rcPortName ? "RC" : (p !== "" && p === boardPortName ? "BO MẠCH" : "") }
+    readonly property bool canConnect: mode !== "serial" || (port !== "" && portLock(port) === "")
 
     function refreshPorts() {
         ports = backend.serialPorts()
-        if (ports.indexOf(port) < 0)
-            port = ports.indexOf(saved.serialPort) >= 0 ? saved.serialPort
-                 : (ports.find(p => p !== rcPortName) || "")
+        if (ports.indexOf(port) < 0 || portLock(port) !== "")
+            port = ports.indexOf(saved.serialPort) >= 0 && portLock(saved.serialPort) === "" ? saved.serialPort
+                 : (ports.find(p => portLock(p) === "") || "")
     }
     function connectNow() {
         if (mode === "udp") backend.connectUdp(udpPort)
         else if (mode === "tcp") backend.connectTcp(tcpHost.text, tcpPort)
         else backend.connectSerial(port, baud)
+        root.closeRequested()
     }
     Component.onCompleted: refreshPorts()
     onVisibleChanged: if (visible) refreshPorts()
@@ -59,22 +69,39 @@ Rectangle {
             Item { Layout.fillWidth: true }
             Rectangle {
                 implicitWidth: stTxt.implicitWidth + 22; implicitHeight: 22; radius: 11
-                color: "#1aff3b3b"; border.color: "#55ff3b3b"
+                color: telemetry.connected ? "#1437e0a0" : "#1aff3b3b"
+                border.color: telemetry.connected ? "#5537e0a0" : "#55ff3b3b"
                 Row {
                     anchors.centerIn: parent
                     spacing: 6
                     Rectangle {
-                        width: 7; height: 7; radius: 3.5; color: Theme.danger
+                        width: 7; height: 7; radius: 3.5
+                        color: telemetry.connected ? Theme.accent : Theme.danger
                         anchors.verticalCenter: parent.verticalCenter
                         SequentialAnimation on opacity {
+                            running: !telemetry.connected
                             loops: Animation.Infinite
                             NumberAnimation { from: 1; to: 0.25; duration: 700 }
                             NumberAnimation { from: 0.25; to: 1; duration: 700 }
                         }
                     }
-                    Text { id: stTxt; text: "CHƯA KẾT NỐI"; color: Theme.dangerSoft
+                    Text { id: stTxt
+                           text: telemetry.connected ? "ĐANG KẾT NỐI · " + (root.saved.label || "") : "CHƯA KẾT NỐI"
+                           color: telemetry.connected ? Theme.accent : Theme.dangerSoft
                            font.family: Theme.mono; font.pixelSize: 10; font.bold: true }
                 }
+            }
+            // đóng (chỉ khi mở bằng ↻ LINK)
+            Rectangle {
+                visible: root.manual
+                Layout.leftMargin: 8
+                implicitWidth: 30; implicitHeight: 26; radius: 6
+                color: clMa.pressed ? "#1d2520" : "transparent"
+                border.color: Theme.stroke
+                Text { anchors.centerIn: parent; text: "✕"; color: Theme.danger
+                       font.family: Theme.mono; font.pixelSize: 14; font.bold: true }
+                MouseArea { id: clMa; anchors.fill: parent; anchors.margins: -6
+                            cursorShape: Qt.PointingHandCursor; onClicked: root.closeRequested() }
             }
         }
 
@@ -103,7 +130,7 @@ Rectangle {
                     text: "↻  KẾT NỐI LẠI"
                     outline: true
                     Layout.preferredHeight: 40
-                    onClicked: backend.reconnect()
+                    onClicked: { backend.reconnect(); root.closeRequested() }
                 }
             }
         }
@@ -169,10 +196,10 @@ Rectangle {
                         model: root.ports
                         delegate: Chip {
                             required property string modelData
-                            readonly property bool isRc: modelData === root.rcPortName
-                            text: modelData + (isRc ? " · RC" : "")
+                            readonly property string lock: root.portLock(modelData)
+                            text: modelData + (lock !== "" ? " · " + lock : "")
                             selected: root.port === modelData
-                            enabled: !isRc
+                            enabled: lock === ""
                             onClicked: root.port = modelData
                         }
                     }

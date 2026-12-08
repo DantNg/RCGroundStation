@@ -1,4 +1,4 @@
-// Thanh trạng thái trên (38px) — logo, ARM, MODE, T+, RF, GPS, RC, pin, ⚙, thoát.
+// Thanh trạng thái trên (38px) — logo, ARM, MODE, T+, RF, GPS, RC, pin tay cầm + drone, ↻ LINK, ⚙.
 // Bám mockup: nền gradient, viền dưới, chữ Chakra Petch + số JetBrains Mono.
 import QtQuick
 import QtQuick.Layouts
@@ -10,6 +10,7 @@ Rectangle {
     property bool settingsOpen: false
     signal settingsRequested()
     signal updateRequested()   // chạm chip ⬆ BẢN MỚI → mở CÀI ĐẶT › CẤU HÌNH
+    signal linkRequested()     // chạm ↻ LINK → mở hộp chọn cổng / đường truyền
 
     gradient: Gradient {
         GradientStop { position: 0.0; color: Theme.topbar1 }
@@ -22,8 +23,8 @@ Rectangle {
     RowLayout {
         anchors.fill: parent
         anchors.leftMargin: 12
-        anchors.rightMargin: 12
-        spacing: 12
+        anchors.rightMargin: 10
+        spacing: 8
 
         // ── logo ────────────────────────────────────────────────────────────
         Row {
@@ -35,6 +36,8 @@ Rectangle {
                 layer.enabled: true
             }
             Text {
+                // khung 800 px không đủ chỗ cho cả 2 icon pin + ⚙ → chỉ giữ hình thoi
+                visible: root.width >= 840
                 anchors.verticalCenter: parent.verticalCenter
                 font.family: Theme.ui; font.pixelSize: 13; font.bold: true; font.letterSpacing: 1.5
                 textFormat: Text.StyledText
@@ -111,28 +114,19 @@ Rectangle {
 
         VSep {}
 
-        // ── pin ─────────────────────────────────────────────────────────────
-        Row {
-            spacing: 6
+        // ── pin: tay điều khiển (MCU bo mạch) + drone (SYS_STATUS) ──────────
+        BatteryBadge {
             Layout.alignment: Qt.AlignVCenter
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 26; height: 12; radius: 2; color: "transparent"
-                border.color: "#4a534d"
-                Rectangle {
-                    x: 1; y: 1; height: parent.height - 2
-                    width: Math.max(0, (parent.width - 2) * Math.max(0, telemetry.battPct) / 100)
-                    radius: 1
-                    color: telemetry.battPct > 50 ? Theme.accent
-                           : (telemetry.battPct > 22 ? Theme.warn : Theme.danger)
-                    visible: telemetry.battPct >= 0
-                }
-            }
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: telemetry.battPct < 0 ? "—" : telemetry.battPct + "%"
-                color: Theme.text; font.family: Theme.mono; font.pixelSize: 11
-            }
+            kind: "rc"
+            pct: board.connected ? board.batteryPct : -1
+            usb: board.connected && board.batteryState === 0
+            crit: board.connected && board.batteryState === 3
+        }
+        BatteryBadge {
+            Layout.alignment: Qt.AlignVCenter
+            kind: "drone"
+            pct: telemetry.connected ? telemetry.battPct : -1
+            volt: telemetry.connected ? telemetry.battVolt : 0
         }
 
         // ── có bản mới đã build sẵn (tools/pi/litegcs-update.sh) ───────────
@@ -148,7 +142,7 @@ Rectangle {
                         onClicked: root.updateRequested() }
         }
 
-        // ── kết nối lại MAVLink bằng đường truyền đã lưu ───────────────────
+        // ── đổi / kết nối lại đường truyền MAVLink: mở hộp chọn cổng ───────
         Rectangle {
             Layout.alignment: Qt.AlignVCenter
             implicitWidth: reTxt.implicitWidth + 16; implicitHeight: 26; radius: 4
@@ -161,7 +155,7 @@ Rectangle {
                 id: reMa
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
-                onClicked: backend.reconnect()
+                onClicked: root.linkRequested()
             }
         }
 
