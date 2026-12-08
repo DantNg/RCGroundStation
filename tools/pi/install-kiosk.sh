@@ -49,7 +49,17 @@ sed -i "s|^Exec=.*|Exec=env LITEGCS_KIOSK=1 $HERE/litegcs-session.sh|" "$DESKTOP
 # ── 2. ảnh boot: Plymouth theme pix + ảnh drone, ẩn chữ log ───────────────
 if [ -d "$THEME" ] && [ -f "$SPLASH" ]; then
 	[ -f "$THEME/splash.png.bak-kiosk" ] || sudo cp "$THEME/splash.png" "$THEME/splash.png.bak-kiosk"
-	sudo cp "$SPLASH" "$THEME/splash.png"
+	# Plymouth vẽ theo hướng gốc của tấm màn (DSI dọc 720×1280), không theo
+	# video=…,rotate=N của console → xoay sẵn ảnh cùng chiều (DRM: N° ngược kim
+	# đồng hồ = PIL rotate(N)) để drone hiện nằm ngang như app.
+	rot="$(grep -o 'rotate=[0-9]*' "$CMDLINE" 2>/dev/null | head -n1 | cut -d= -f2)"
+	img="$SPLASH"
+	if [ -n "$rot" ] && [ "$rot" != 0 ] && python3 -c "import PIL" 2>/dev/null; then
+		img="$(mktemp --suffix=.png)"
+		python3 -c "import sys; from PIL import Image; Image.open(sys.argv[1]).rotate(int(sys.argv[3]), expand=True).save(sys.argv[2])" \
+			"$SPLASH" "$img" "$rot"
+	fi
+	sudo cp "$img" "$THEME/splash.png"
 	sudo plymouth-set-default-theme pix >/dev/null 2>&1 || true
 	if [ -f "$CMDLINE" ]; then
 		[ -f "$CMDLINE.bak-kiosk" ] || sudo cp "$CMDLINE" "$CMDLINE.bak-kiosk"
