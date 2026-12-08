@@ -47,7 +47,7 @@ Image Buildroot (thư mục `buildroot/`) không dùng cơ chế này, vì image
 Sau khi cài:
 
 - Lúc boot hiện ảnh drone (`tools/pi/boot-splash.png`, Plymouth theme `pix`) thay cho chữ log kernel.
-- Desktop và taskbar của Pi không chạy nữa: `~/.config/labwc/autostart` chỉ chạy `kanshi` và `litegcs-session.sh`.
+- Desktop (`pcmanfm-pi`) và taskbar (`wf-panel-pi`) của Pi không chạy nữa: hai dòng đó bị tắt trong `/etc/xdg/labwc/autostart`. Pi chạy `labwc -m`, nên file autostart riêng của người dùng không thay được file hệ thống.
 - App mở bằng animation drone khoảng 4 giây (chạm để bỏ qua), rồi vào thẳng giao diện.
 - Bấm ⏻ THOÁT trong app thì desktop Pi hiện lại để bảo trì.
 
