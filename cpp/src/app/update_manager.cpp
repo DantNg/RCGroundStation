@@ -86,8 +86,27 @@ void UpdateManager::checkNow()
 
 void UpdateManager::restartToUpdate()
 {
-    if (m_session)
+    // Khởi động lại cả Pi: autostart chạy binary vừa build. Không phụ thuộc
+    // app có được mở qua litegcs-session.sh hay không.
+#ifdef Q_OS_LINUX
+    m_message = QStringLiteral("Đang khởi động lại Pi…");
+    emit changed();
+    const auto run = [](const QString &prog, const QStringList &args) {
+        QProcess p;
+        p.start(prog, args);
+        return p.waitForFinished(8000) && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
+    };
+    if (run(QStringLiteral("systemctl"), {QStringLiteral("--no-ask-password"), QStringLiteral("reboot")})
+        || run(QStringLiteral("sudo"), {QStringLiteral("-n"), QStringLiteral("/sbin/reboot")}))
+        return;
+#endif
+    if (m_session) { // không reboot được → ít nhất chạy lại app vào bản mới
         QCoreApplication::exit(kRestartCode);
+        return;
+    }
+    m_state = QStringLiteral("failed");
+    m_message = QStringLiteral("Không khởi động lại được — chạy: sudo reboot");
+    emit changed();
 }
 
 } // namespace gcs::app

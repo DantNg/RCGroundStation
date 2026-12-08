@@ -27,7 +27,14 @@ while true; do
 	echo "$(date '+%F %T') LiteGCS thoát, mã $code" >> /tmp/litegcs.log
 	case $code in
 		42) continue ;;   # khởi động lại để dùng bản mới
-		0) break ;;       # nút THOÁT
+		0)                # nút THOÁT
+			# kiosk (install-kiosk.sh): labwc không chạy desktop → mở lại desktop
+			# Pi để bảo trì, không để màn đen
+			if [ "$LITEGCS_KIOSK" = "1" ]; then
+				setsid /usr/bin/lwrespawn /usr/bin/pcmanfm-pi >/dev/null 2>&1 &
+				setsid /usr/bin/lwrespawn /usr/bin/wf-panel-pi >/dev/null 2>&1 &
+			fi
+			break ;;
 		*) sleep 2 ;;     # crash
 	esac
 done

@@ -23,7 +23,8 @@ Rectangle {
     RowLayout {
         anchors.fill: parent
         anchors.leftMargin: 12
-        anchors.rightMargin: 10
+        // lề phải rộng hơn: viền màn Pi che mất vài px mép phải
+        anchors.rightMargin: 22
         spacing: 8
 
         // ── logo ────────────────────────────────────────────────────────────
@@ -36,8 +37,8 @@ Rectangle {
                 layer.enabled: true
             }
             Text {
-                // khung 800 px không đủ chỗ cho cả 2 icon pin + ⚙ → chỉ giữ hình thoi
-                visible: root.width >= 840
+                // màn 800–853 px không đủ chỗ cho chữ logo + 2 icon pin + ⚙ → chỉ giữ hình thoi
+                visible: root.width >= 960
                 anchors.verticalCenter: parent.verticalCenter
                 font.family: Theme.ui; font.pixelSize: 13; font.bold: true; font.letterSpacing: 1.5
                 textFormat: Text.StyledText

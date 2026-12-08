@@ -15,8 +15,13 @@ import GroundCtrl
 ApplicationWindow {
     id: win
     visible: true
-    width: 800
-    height: 480
+    // --win=WxH: cỡ cửa sổ khi chạy --windowed (thử bố cục màn Pi 1280×720)
+    readonly property var winArg: {
+        const a = Qt.application.arguments.find(x => x.startsWith("--win="))
+        return a ? a.substring(6).split("x").map(Number) : [800, 480]
+    }
+    width: winArg[0]
+    height: winArg[1]
     minimumWidth: 480
     minimumHeight: 288
     color: Theme.deepBg
@@ -175,6 +180,13 @@ ApplicationWindow {
                     const a = Qt.application.arguments.find(x => x.startsWith("--rc-tab="))
                     if (a) tab = a.substring(9)
                 }
+            }
+
+            // ── màn khởi động: animation drone rồi vào thẳng giao diện ─────
+            SplashScreen {
+                anchors.fill: parent
+                z: 1000
+                visible: Qt.application.arguments.indexOf("--no-splash") < 0
             }
         }
     }

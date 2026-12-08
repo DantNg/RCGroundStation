@@ -103,8 +103,11 @@ int main(int argc, char *argv[])
     if (qEnvironmentVariableIsSet("LITEGCS_GRAB") && !engine.rootObjects().isEmpty()) {
         if (auto *w = qobject_cast<QQuickWindow *>(engine.rootObjects().first())) {
             const QString pfx = qEnvironmentVariable("LITEGCS_GRAB");
-            QTimer::singleShot(2500, [w, pfx] { w->grabWindow().save(pfx + ".png"); });
-            QTimer::singleShot(3000, &app, &QGuiApplication::quit);
+            // LITEGCS_GRAB_MS: thời điểm chụp (mặc định 2500 ms)
+            const int at = qEnvironmentVariableIsSet("LITEGCS_GRAB_MS")
+                               ? qEnvironmentVariable("LITEGCS_GRAB_MS").toInt() : 2500;
+            QTimer::singleShot(at, [w, pfx] { w->grabWindow().save(pfx + ".png"); });
+            QTimer::singleShot(at + 500, &app, &QGuiApplication::quit);
         }
     }
 

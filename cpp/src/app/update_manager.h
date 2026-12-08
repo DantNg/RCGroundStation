@@ -4,7 +4,8 @@
 // litegcs-session.sh lúc khởi động và mỗi 30 phút); script ghi trạng thái vào
 // ~/.lite_gcs/update.json. Lớp này chỉ đọc file đó, so commit đã build với
 // commit của chính binary (LITEGCS_VERSION) để biết có bản mới, và khi người
-// dùng đồng ý thì thoát với mã 42 — session script chạy lại app = bản mới.
+// dùng đồng ý thì khởi động lại Pi (autostart chạy bản mới); nếu không reboot
+// được mà app chạy qua session script thì thoát mã 42 để script chạy lại app.
 // Không bao giờ tự khởi động lại.
 #pragma once
 
@@ -19,7 +20,7 @@ class UpdateManager : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString version READ version CONSTANT)          // commit của binary đang chạy
     Q_PROPERTY(bool supported READ supported CONSTANT)         // có script cập nhật
-    Q_PROPERTY(bool canRestart READ canRestart CONSTANT)       // chạy qua litegcs-session.sh
+    Q_PROPERTY(bool canRestart READ canRestart CONSTANT)       // reboot Pi được (Linux) / chạy qua session
     // idle | checking | building | ready | uptodate | offline | failed
     Q_PROPERTY(QString state READ state NOTIFY changed)
     Q_PROPERTY(QString newVersion READ newVersion NOTIFY changed)
@@ -34,7 +35,7 @@ public:
 
     QString version() const;
     bool supported() const { return !m_script.isEmpty(); }
-    bool canRestart() const { return m_session; }
+    bool canRestart() const { return supported() || m_session; }
     QString state() const { return m_state; }
     QString newVersion() const { return m_commit; }
     QString message() const { return m_message; }

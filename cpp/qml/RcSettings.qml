@@ -698,9 +698,9 @@ Rectangle {
                             tint: Theme.accent
                             enabled: !telemetry.armed && updater.canRestart
                             onActivated: confirm.ask("Cập nhật lên bản " + updater.newVersion + "?",
-                                                     "LiteGCS khởi động lại (~5 giây) vào bản mới. Link MAVLink và tay cầm "
-                                                     + "kết nối lại tự động; bản đồ / telemetry gián đoạn trong lúc đó.",
-                                                     "KHỞI ĐỘNG LẠI", Theme.accent, () => updater.restartToUpdate())
+                                                     "Raspberry Pi khởi động lại (~30–60 giây) rồi tự mở bản mới. Link MAVLink và "
+                                                     + "tay cầm kết nối lại tự động; bản đồ / telemetry gián đoạn trong lúc đó.",
+                                                     "KHỞI ĐỘNG LẠI PI", Theme.accent, () => updater.restartToUpdate())
                         }
                     }
                 }

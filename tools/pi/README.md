@@ -21,7 +21,7 @@ Script cài đặt đổi autostart (`~/.config/autostart/litegcs.desktop`) sang
    - Chỉ cập nhật kiểu **fast-forward**, nên không đè lên file đã sửa tay trên Pi.
    - Build lại với `nice` và 3 luồng, để app đang chạy vẫn mượt.
    - Ghi trạng thái vào `~/.lite_gcs/update.json` và log vào `~/.lite_gcs/update.log`.
-3. Build xong, thanh trạng thái hiện **⬆ BẢN MỚI**. Chạm vào đó, hoặc vào ⚙ → CẤU HÌNH → PHẦN MỀM, rồi bấm **⬆ CẬP NHẬT**. App khởi động lại vào bản mới trong khoảng 5 giây. Nút này bị khoá khi drone đang ARM.
+3. Build xong, thanh trạng thái hiện **⬆ BẢN MỚI**. Chạm vào đó, hoặc vào ⚙ → CẤU HÌNH → PHẦN MỀM, rồi bấm **⬆ CẬP NHẬT**. Pi khởi động lại (khoảng 30–60 giây) và tự mở bản mới. Nút này bị khoá khi drone đang ARM.
 4. Nếu build lỗi, mã nguồn được đưa về commit cũ và app cũ vẫn chạy. Dòng PHẦN MỀM báo lỗi; chi tiết xem trong `update.log`.
 
 Nút **KIỂM TRA** trong dòng PHẦN MỀM chạy kiểm tra ngay, không phải chờ 30 phút.
@@ -36,6 +36,22 @@ Nút **KIỂM TRA** trong dòng PHẦN MỀM chạy kiểm tra ngay, không ph�
 | `failed` | cần xử lý tay (nhánh lệch, file sửa tay bị trùng, build lỗi) |
 
 Image Buildroot (thư mục `buildroot/`) không dùng cơ chế này, vì image đó không có git và trình biên dịch.
+
+# Chế độ kiosk: animation drone rồi vào thẳng app
+
+```bash
+./tools/pi/install-kiosk.sh          # cần sudo; khởi động lại Pi để áp dụng
+./tools/pi/install-kiosk.sh --undo   # trả lại desktop Pi
+```
+
+Sau khi cài:
+
+- Lúc boot hiện ảnh drone (`tools/pi/boot-splash.png`, Plymouth theme `pix`) thay cho chữ log kernel.
+- Desktop và taskbar của Pi không chạy nữa: `~/.config/labwc/autostart` chỉ chạy `kanshi` và `litegcs-session.sh`.
+- App mở bằng animation drone khoảng 4 giây (chạm để bỏ qua), rồi vào thẳng giao diện.
+- Bấm ⏻ THOÁT trong app thì desktop Pi hiện lại để bảo trì.
+
+Các file bị sửa đều có bản sao `*.bak-kiosk`, nên `--undo` trả lại đúng như cũ.
 
 # Nạp firmware E77 / STM32 qua SWD (tab ⚙ → NẠP FW)
 
