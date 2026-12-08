@@ -1,8 +1,11 @@
 #include "board/board_link.h"
 
 #include <QDateTime>
+#include <QFile>
+#include <QHostAddress>
 #include <QSerialPort>
 #include <QTimer>
+#include <QUdpSocket>
 
 #include <algorithm>
 #include <array>
@@ -14,7 +17,14 @@ namespace {
 constexpr int kBaud = 115200;
 constexpr int kRetryMs = 3000;
 constexpr int kAliveTimeoutMs = 2000;
+constexpr int kRcTimeoutMs = 500;
+constexpr quint8 kTypeRc = 0x01;
 constexpr quint8 kTypeStatus = 0x02;
+constexpr quint8 kTypeText = 0x03;
+constexpr quint8 kTypeCmd = 0x11;
+constexpr quint16 kBridgeSharePort = 14660; // crsf_bridge.py --share
+constexpr quint16 kBridgeCmdPort = 14661;   // crsf_bridge.py --cmd-port
+constexpr int kConsoleMax = 6000;
 constexpr int kNoBatMv = 2000; // firmware: dưới mức này bo chạy USB, không có pin
 
 quint8 crc8D5(quint8 crc, const char *p, int n)
@@ -43,6 +53,13 @@ QString devName(const QString &port)
 
 BoardLink::BoardLink(const QString &portName, QObject *parent) : QObject(parent), m_portName(portName)
 {
+    m_udpMode = portName.trimmed().compare(QLatin1String("udp"), Qt::CaseInsensitive) == 0
+                || QFile::exists(QStringLiteral("/etc/systemd/system/rc-crsf-bridge.service"));
+    for (int i = 0; i < 8; ++i)
+        m_channels.append(1500);
+    for (int i = 0; i < 6; ++i)
+        m_raw.append(0);
+
     m_retry = new QTimer(this);
     m_retry->setInterval(kRetryMs);
     connect(m_retry, &QTimer::timeout, this, &BoardLink::tryOpen);
@@ -52,7 +69,11 @@ BoardLink::BoardLink(const QString &portName, QObject *parent) : QObject(parent)
     connect(m_alive, &QTimer::timeout, this, &BoardLink::checkAlive);
     m_alive->start();
 
-    if (!m_portName.isEmpty()) {
+    if (m_udpMode) {
+        m_udp = new QUdpSocket(this);
+        connect(m_udp, &QUdpSocket::readyRead, this, &BoardLink::onUdp);
+        m_udp->bind(QHostAddress::LocalHost, kBridgeSharePort, QUdpSocket::ShareAddress | QUdpSocket::ReuseAddressHint);
+    } else if (!m_portName.isEmpty()) {
         m_retry->start();
         QTimer::singleShot(0, this, &BoardLink::tryOpen);
     }
@@ -60,11 +81,15 @@ BoardLink::BoardLink(const QString &portName, QObject *parent) : QObject(parent)
 
 bool BoardLink::portOpen() const
 {
+    if (m_udpMode)
+        return m_udp && m_udp->state() == QAbstractSocket::BoundState;
     return m_port && m_port->isOpen();
 }
 
 void BoardLink::setBlockedPort(const QString &port)
 {
+    if (m_udpMode) // bridge giữ cổng, app không mở serial → không có gì để nhường
+        return;
     const bool block = !m_portName.isEmpty() && !port.isEmpty() && devName(port) == devName(m_portName);
     if (block == m_blocked)
         return;
@@ -94,7 +119,7 @@ void BoardLink::tryOpen()
     m_port->setParity(QSerialPort::NoParity);
     m_port->setStopBits(QSerialPort::OneStop);
     m_port->setFlowControl(QSerialPort::NoFlowControl);
-    if (m_port->open(QIODevice::ReadOnly)) {
+    if (m_port->open(QIODevice::ReadWrite)) {
         m_st = 0;
         emit linkChanged();
     }
@@ -106,6 +131,7 @@ void BoardLink::close()
         m_port->close();
     const bool was = m_connected;
     m_connected = false;
+    m_rcConnected = false;
     if (was) {
         m_pct = -1;
         m_batState = -1;
@@ -117,9 +143,55 @@ void BoardLink::close()
 
 void BoardLink::onReadyRead()
 {
-    const QByteArray data = m_port->readAll();
+    feed(m_port->readAll());
+}
+
+void BoardLink::onUdp()
+{
+    while (m_udp->hasPendingDatagrams()) {
+        QByteArray d;
+        d.resize(static_cast<int>(m_udp->pendingDatagramSize()));
+        m_udp->readDatagram(d.data(), d.size());
+        feed(d);
+    }
+}
+
+void BoardLink::feed(const QByteArray &data)
+{
     for (char c : data)
         parse(static_cast<quint8>(c));
+}
+
+void BoardLink::sendFrame(quint8 type, const QByteArray &payload)
+{
+    QByteArray f;
+    f.append(char(0xA5)).append(char(0x5A)).append(char(type)).append(char(payload.size()));
+    f.append(payload);
+    f.append(char(crc8D5(0, f.constData() + 2, f.size() - 2)));
+    if (m_udpMode) {
+        if (m_udp)
+            m_udp->writeDatagram(f, QHostAddress::LocalHost, kBridgeCmdPort);
+    } else if (portOpen()) {
+        m_port->write(f);
+    }
+}
+
+void BoardLink::command(const QString &line)
+{
+    const QByteArray cmd = line.trimmed().toLatin1().left(200);
+    if (cmd.isEmpty())
+        return;
+    m_console += QStringLiteral("> ") + QString::fromLatin1(cmd) + QLatin1Char('\n');
+    if (m_console.size() > kConsoleMax)
+        m_console = m_console.right(kConsoleMax);
+    emit consoleChanged();
+    sendFrame(kTypeCmd, cmd);
+}
+
+void BoardLink::clearConsole()
+{
+    m_console.clear();
+    emit consoleChanged();
 }
 
 void BoardLink::parse(quint8 b)
@@ -173,8 +245,39 @@ int BoardLink::cellPercent(int mv)
 
 void BoardLink::handleFrame(quint8 type, const QByteArray &p)
 {
-    if (type != kTypeStatus || p.size() < 18)
-        return;
+    if (type == kTypeStatus && p.size() >= 18)
+        handleStatus(p);
+    else if (type == kTypeRc && p.size() >= 30)
+        handleRc(p);
+    else if (type == kTypeText && !p.isEmpty()) {
+        m_console += QString::fromLatin1(p).remove(QLatin1Char('\r'));
+        if (m_console.size() > kConsoleMax)
+            m_console = m_console.right(kConsoleMax);
+        emit consoleChanged();
+    }
+}
+
+void BoardLink::handleRc(const QByteArray &p)
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    m_lastRcMs = now;
+    ++m_rcCount;
+    for (int i = 0; i < 8; ++i)
+        m_channels[i] = le16(p, 2 * i);
+    for (int i = 0; i < 6; ++i)
+        m_raw[i] = le16(p, 16 + 2 * i);
+    m_switches = static_cast<quint8>(p[28]);
+    if (!m_rcConnected) {
+        m_rcConnected = true;
+        m_rcCount = 1;
+        m_fpsT0 = now;
+        emit linkChanged();
+    }
+    emit rcChanged();
+}
+
+void BoardLink::handleStatus(const QByteArray &p)
+{
     m_lastStatusMs = QDateTime::currentMSecsSinceEpoch();
     if (!m_connected) {
         m_connected = true;
@@ -185,6 +288,7 @@ void BoardLink::handleFrame(quint8 type, const QByteArray &p)
     m_cell1Mv = le16(p, 2);
     m_cell2Mv = le16(p, 4);
     m_batState = static_cast<quint8>(p[8]);
+    m_flags = static_cast<quint8>(p[10]);
     const int fw = le16(p, 16);
     m_fw = QStringLiteral("%1.%2.%3").arg(fw >> 8).arg((fw >> 4) & 0xF).arg(fw & 0xF);
 
@@ -204,6 +308,20 @@ void BoardLink::handleFrame(quint8 type, const QByteArray &p)
 
 void BoardLink::checkAlive()
 {
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (m_rcConnected && now - m_lastRcMs > kRcTimeoutMs) {
+        m_rcConnected = false;
+        m_rcFps = 0;
+        emit linkChanged();
+    } else if (m_rcConnected && now - m_fpsT0 >= 1000) {
+        const int fps = static_cast<int>(m_rcCount * 1000 / (now - m_fpsT0));
+        m_rcCount = 0;
+        m_fpsT0 = now;
+        if (fps != m_rcFps) {
+            m_rcFps = fps;
+            emit linkChanged();
+        }
+    }
     if (m_connected && QDateTime::currentMSecsSinceEpoch() - m_lastStatusMs > kAliveTimeoutMs) {
         m_connected = false;
         m_pct = -1;

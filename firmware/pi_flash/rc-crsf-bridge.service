@@ -1,0 +1,12 @@
+[Unit]
+Description=RC CM5 board: STM32 sticks (ttyAMA0) -> CRSF -> E77 mLRS JR pin5 (ttyAMA2)
+After=dev-ttyAMA0.device dev-ttyAMA2.device
+
+[Service]
+# root: the CRSF line inversion writes the RP1 GPIO4 pad control through /dev/mem
+ExecStart=/usr/bin/python3 /home/remote/rc/crsf_bridge.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

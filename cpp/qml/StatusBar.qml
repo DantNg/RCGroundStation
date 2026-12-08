@@ -109,8 +109,9 @@ Rectangle {
         // ── tay điều khiển RC (STM32) ───────────────────────────────────────
         MiniStat {
             label: "RC"
-            value: rc.connected ? rc.fps + "Hz" : "OFF"
-            valueColor: rc.connected ? Theme.accent : Theme.danger
+            // RC_STATE cũ (rc) hoặc khung RC của bo v1.5 (board)
+            value: rc.connected ? rc.fps + "Hz" : board.rcConnected ? board.rcFps + "Hz" : "OFF"
+            valueColor: rc.connected || board.rcConnected ? Theme.accent : Theme.danger
         }
 
         VSep {}

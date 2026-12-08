@@ -8,6 +8,8 @@
 #include <QJsonObject>
 #include <QLocale>
 #include <QProcess>
+#include <QThread>
+#include <QTimer>
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTemporaryFile>
@@ -211,10 +213,12 @@ void FirmwareFlasher::flash(const QString &target, const QString &path)
                 appendLog(QStringLiteral("Không chạy được openocd: %1\n").arg(m_proc->errorString()));
                 m_result = QStringLiteral("fail");
                 setPhase(QStringLiteral("Không chạy được openocd"), 0);
+                setPiKeep(false);
             }
         });
     }
     setPhase(QStringLiteral("Đang kết nối SWD…"), 5);
+    setPiKeep(true);
     m_proc->start(m_openocd, {QStringLiteral("-f"), m_cfg->fileName(), QStringLiteral("-c"), prog});
 }
 
@@ -285,6 +289,28 @@ void FirmwareFlasher::onFinished(int exitCode)
         m_cfg->deleteLater();
         m_cfg = nullptr;
     }
+    // firmware STM32 vừa khởi động thấy PI_RUNNING và tự bật lại PWR_HOLD + PI_EN
+    // → chờ 1 s rồi mới nhả PI_KEEP (như firmware/pi_flash/flash.sh)
+    QTimer::singleShot(1000, this, [this] { setPiKeep(false); });
+}
+
+void FirmwareFlasher::setPiKeep(bool on)
+{
+#ifdef Q_OS_LINUX
+    // GPIO22 = PI_KEEP: khi ở mức cao, phần cứng giữ cả hai khoá nguồn (5 V của Pi
+    // và chốt nguồn của STM32) → halt / reset STM32 lúc nạp không cắt điện Pi.
+    const QStringList args = on ? QStringList{QStringLiteral("set"), QStringLiteral("22"), QStringLiteral("op"), QStringLiteral("dh")}
+                                : QStringList{QStringLiteral("set"), QStringLiteral("22"), QStringLiteral("ip"), QStringLiteral("pd")};
+    QProcess p;
+    p.start(QStringLiteral("pinctrl"), args);
+    const bool ok = p.waitForFinished(3000) && p.exitCode() == 0;
+    appendLog(QStringLiteral("PI_KEEP (GPIO22) %1%2\n").arg(on ? QStringLiteral("giữ nguồn") : QStringLiteral("nhả"),
+                                                              ok ? QString() : QStringLiteral(" — LỖI pinctrl")));
+    if (on && ok)
+        QThread::msleep(100);
+#else
+    Q_UNUSED(on);
+#endif
 }
 
 void FirmwareFlasher::setPhase(const QString &phase, int progress)
@@ -308,8 +334,9 @@ void FirmwareFlasher::loadSettings()
     if (!f.open(QIODevice::ReadOnly))
         return;
     const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
-    if (o.value(QStringLiteral("stm32_family")).toString() == QLatin1String("f4"))
-        m_family = QStringLiteral("f4");
+    const QString fam = o.value(QStringLiteral("stm32_family")).toString();
+    if (fam == QLatin1String("f4") || fam == QLatin1String("f7"))
+        m_family = fam;
 }
 
 void FirmwareFlasher::saveSettings() const

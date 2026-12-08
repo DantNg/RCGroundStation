@@ -1,30 +1,47 @@
-// Liên kết tới MCU bo mạch tay điều khiển v2.x (STM32, firmware stm32_rc) qua
-// USART1 ↔ UART0 của Pi (/dev/ttyAMA0, 115200 8N1) — chỉ để đọc PIN tay cầm.
+// Liên kết tới MCU bo mạch tay điều khiển (STM32, firmware firmware/stm32_rc —
+// bo v1.5 Black Pill F401 và v2.x F722): USART1 ↔ UART0 của Pi (/dev/ttyAMA0,
+// 115200 8N1). Đọc cần lái / biến trở / công tắc (RC) và pin tay cầm (STATUS),
+// gửi lệnh console (hiệu chỉnh, đảo trục, lưu…).
 //
 // Giao thức nhị phân (firmware/stm32_rc/inc/uart_pi.h):
 //   0xA5 0x5A type len payload[len] crc8      crc8 = CRC-8/DVB-S2 (poly 0xD5) trên type, len, payload
-//   0x01 RC      u16 ch[8], u16 raw[6], u8 sw, u8 seq                              30 B
+//   0x01 RC      u16 ch[8] (µs), u16 raw[6] (ADC), u8 sw, u8 seq               30 B (50 Hz)
+//                ch: JL_H JL_V JR_H JR_V AUX1 AUX2 SW1 SW2 · sw bit: 0 SW1, 1 SW2, 2 KEY, 3 nút nguồn
 //   0x02 STATUS  u16 pack_mv, cell1_mv, cell2_mv, vdda_mv, u8 bat_state,
 //                u8 pwr_state, u8 flags, u8 reset_cause, u32 uptime_ms, u16 fw     20 B (5 Hz)
-// Little endian. Lớp này chỉ dùng STATUS; RC (0x01) đếm để biết link còn sống.
+//   0x03 TEXT    trả lời lệnh console
+//   Pi → STM32: 0x10 PING, 0x11 CMD (một dòng lệnh console)
+// Little endian.
+//
+// Nguồn dữ liệu:
+//   * bo v1.5: dịch vụ rc-crsf-bridge (firmware/pi_flash/crsf_bridge.py) giữ
+//     ttyAMA0 để phát CRSF cho E77 — cổng này KHÔNG được mở lần hai (hai tiến
+//     trình đọc chung sẽ chia đôi luồng byte, cần lái tới drone bị hỏng). Bridge
+//     chép luồng byte sang UDP 127.0.0.1:14660 và nhận lệnh ở 14661 → app nghe UDP.
+//   * không có bridge: mở thẳng cổng serial.
+// Chọn tự động: có /etc/systemd/system/rc-crsf-bridge.service ⇒ UDP. Cổng
+// "udp" trong cấu hình ép dùng UDP.
 //
 // Bo cũ (STM32F722 + RC_STATE 0xAA ở ttyAMA2) dùng ttyAMA0 cho radio MAVLink, nên
-// cổng này nhường cho MAVLink: ``setBlockedPort()`` đóng nó khi link MAVLink
-// serial dùng cùng cổng, và chỉ mở lại khi MAVLink chuyển đi cổng khác.
+// ở chế độ serial cổng này nhường cho MAVLink: ``setBlockedPort()`` đóng nó khi
+// link MAVLink serial dùng cùng cổng.
 #pragma once
 
 #include <QByteArray>
 #include <QObject>
 #include <QString>
+#include <QVariantList>
 
 class QSerialPort;
 class QTimer;
+class QUdpSocket;
 
 namespace gcs::board {
 
 class BoardLink : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString portName READ portName CONSTANT)
+    Q_PROPERTY(bool viaBridge READ viaBridge CONSTANT)                // đọc qua rc-crsf-bridge (UDP)
     Q_PROPERTY(bool portOpen READ portOpen NOTIFY linkChanged)
     Q_PROPERTY(bool connected READ connected NOTIFY linkChanged)      // có STATUS trong 2 s qua
     Q_PROPERTY(bool blocked READ blocked NOTIFY linkChanged)          // cổng đang nhường cho MAVLink
@@ -35,11 +52,21 @@ class BoardLink : public QObject {
     // 0 NONE (chạy USB, không pin) · 1 OK · 2 LOW · 3 CRIT — theo firmware
     Q_PROPERTY(int batteryState READ batteryState NOTIFY statusChanged)
     Q_PROPERTY(QString fwVersion READ fwVersion NOTIFY statusChanged)
+    Q_PROPERTY(bool calibrated READ calibrated NOTIFY statusChanged)  // flags bit 6
+
+    // ── cần lái / công tắc (khung RC) ─────────────────────────────────────
+    Q_PROPERTY(bool rcConnected READ rcConnected NOTIFY linkChanged)  // có RC trong 0.5 s qua
+    Q_PROPERTY(int rcFps READ rcFps NOTIFY linkChanged)
+    Q_PROPERTY(QVariantList channels READ channels NOTIFY rcChanged)  // 8 × µs
+    Q_PROPERTY(QVariantList raw READ raw NOTIFY rcChanged)            // 6 × 0..4095
+    Q_PROPERTY(int switches READ switches NOTIFY rcChanged)           // bit 0 SW1, 1 SW2, 2 KEY, 3 nguồn
+    Q_PROPERTY(QString console READ console NOTIFY consoleChanged)    // trả lời lệnh (TEXT)
 
 public:
     explicit BoardLink(const QString &portName, QObject *parent = nullptr);
 
     QString portName() const { return m_portName; }
+    bool viaBridge() const { return m_udpMode; }
     bool portOpen() const;
     bool connected() const { return m_connected; }
     bool blocked() const { return m_blocked; }
@@ -49,6 +76,17 @@ public:
     int batteryPct() const { return m_pct; }
     int batteryState() const { return m_batState; }
     QString fwVersion() const { return m_fw; }
+    bool calibrated() const { return m_flags & 0x40; }
+    bool rcConnected() const { return m_rcConnected; }
+    int rcFps() const { return m_rcFps; }
+    QVariantList channels() const { return m_channels; }
+    QVariantList raw() const { return m_raw; }
+    int switches() const { return m_switches; }
+    QString console() const { return m_console; }
+
+    // Gửi một dòng lệnh console tới STM32 (vd "cal start", "save"); trả lời về `console`.
+    Q_INVOKABLE void command(const QString &line);
+    Q_INVOKABLE void clearConsole();
 
     // Cổng MAVLink serial đang/ sẽ dùng ("" = MAVLink không dùng serial).
     void setBlockedPort(const QString &port);
@@ -59,17 +97,26 @@ public:
 signals:
     void linkChanged();
     void statusChanged();
+    void rcChanged();
+    void consoleChanged();
 
 private:
     void tryOpen();
     void close();
     void onReadyRead();
+    void onUdp();
+    void feed(const QByteArray &data);
     void parse(quint8 b);
     void handleFrame(quint8 type, const QByteArray &p);
+    void handleStatus(const QByteArray &p);
+    void handleRc(const QByteArray &p);
     void checkAlive();
+    void sendFrame(quint8 type, const QByteArray &payload);
 
     QString m_portName;
+    bool m_udpMode = false;
     QSerialPort *m_port = nullptr;
+    QUdpSocket *m_udp = nullptr;
     QTimer *m_retry = nullptr;
     QTimer *m_alive = nullptr;
     bool m_blocked = false;
@@ -85,7 +132,18 @@ private:
     double m_cellFilt = 0; // mV cell thấp nhất, lọc mũ để % không nhảy
     int m_pct = -1;
     int m_batState = -1;
+    int m_flags = 0;
     QString m_fw;
+
+    bool m_rcConnected = false;
+    qint64 m_lastRcMs = 0;
+    int m_rcCount = 0;     // khung RC trong cửa sổ đo fps
+    qint64 m_fpsT0 = 0;
+    int m_rcFps = 0;
+    QVariantList m_channels;
+    QVariantList m_raw;
+    int m_switches = 0;
+    QString m_console;
 };
 
 } // namespace gcs::board

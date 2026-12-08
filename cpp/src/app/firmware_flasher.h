@@ -74,6 +74,7 @@ private:
     void appendLog(const QString &text);
     void onOutput();
     void onFinished(int exitCode);
+    void setPiKeep(bool on); // GPIO22 giữ nguồn Pi + STM32 trong lúc nạp
     void setPhase(const QString &phase, int progress);
     void loadSettings();
     void saveSettings() const;
@@ -84,7 +85,7 @@ private:
     int m_gpioChip = 0;
     QString m_e77Dir, m_stm32Dir;
     QVariantList m_e77Files, m_stm32Files;
-    QString m_family = QStringLiteral("f7");
+    QString m_family = QStringLiteral("f4"); // tay cầm đang dùng: bo v1.5 Black Pill F401
 
     QProcess *m_proc = nullptr;
     QTemporaryFile *m_cfg = nullptr;

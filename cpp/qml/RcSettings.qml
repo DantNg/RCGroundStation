@@ -1,6 +1,7 @@
 // Trang cài đặt tay điều khiển RC — phủ lên vùng giữa khi bấm ⚙ trên thanh trạng thái.
 //
-// Các tab: CÔNG TẮC (giám sát SA..SD + gán chế độ bay cho từng vị trí) · HIỆU CHỈNH
+// Các tab: TAY CẦM (BoardRcPage.qml: cần lái / công tắc / hiệu chỉnh của bo v1.5,
+// context property `board`) · CÔNG TẮC (giám sát SA..SD + gán chế độ bay cho từng vị trí) · HIỆU CHỈNH
 // (phiên hiệu chỉnh trên STM32: chọn kênh → BẮT ĐẦU → quét → CHỤP TÂM → ÁP DỤNG)
 // · KÊNH (CH1..CH8 + đảo chiều) · CẤU HÌNH (cần lái qua radio / Pi, giá trị giữ,
 // xuất RC, LƯU / BỎ THAY ĐỔI / MẶC ĐỊNH, thoát ứng dụng) · WI-FI (WifiPage.qml)
@@ -19,7 +20,8 @@ Rectangle {
 
     signal closeRequested()
 
-    property string tab: "SW"
+    // bo v1.5 (firmware stm32_rc) chỉ có tab TAY CẦM; RC_STATE cũ thì CÔNG TẮC
+    property string tab: board.rcConnected && !rc.connected ? "STK" : "SW"
     readonly property var swNames: ["SA", "SB", "SC", "SD"]
     readonly property var posNames: ["LOW", "MID", "HIGH"]
     readonly property var adcNames: ["LH", "LV", "RH", "RV", "SB", "SC"]
@@ -71,7 +73,7 @@ Rectangle {
             }
 
             Repeater {
-                model: [ { k: "SW", t: "CÔNG TẮC" }, { k: "CAL", t: "HIỆU CHỈNH" },
+                model: [ { k: "STK", t: "TAY CẦM" }, { k: "SW", t: "CÔNG TẮC" }, { k: "CAL", t: "HIỆU CHỈNH" },
                          { k: "CH", t: "KÊNH" }, { k: "CFG", t: "CẤU HÌNH" }, { k: "WIFI", t: "WI-FI" },
                          { k: "FW", t: "NẠP FW" } ]
                 delegate: Rectangle {
@@ -101,6 +103,7 @@ Rectangle {
 
             // tình trạng link RC (đỏ to khi mất kết nối — guide §5)
             Rectangle {
+                visible: !board.rcConnected || rc.connected
                 implicitHeight: 34; implicitWidth: linkTxt.implicitWidth + 18; radius: 6
                 color: rc.connected ? "#0e2018" : "#2a1113"
                 border.color: rc.connected ? Theme.accent : Theme.danger
@@ -113,6 +116,15 @@ Rectangle {
                     color: rc.connected ? Theme.accent : Theme.dangerSoft
                     font.family: Theme.mono; font.pixelSize: 11; font.bold: true
                 }
+            }
+
+            // tay cầm bo v1.5 (khung RC của firmware stm32_rc)
+            Rectangle {
+                visible: board.rcConnected && !rc.connected
+                implicitHeight: 34; implicitWidth: bdTxt.implicitWidth + 18; radius: 6
+                color: "#0e2018"; border.color: Theme.accent
+                Text { id: bdTxt; anchors.centerIn: parent; text: "● TAY CẦM " + board.rcFps + " Hz"
+                       color: Theme.accent; font.family: Theme.mono; font.pixelSize: 11; font.bold: true }
             }
 
             Rectangle {
@@ -143,7 +155,10 @@ Rectangle {
         StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: ["SW", "CAL", "CH", "CFG", "WIFI", "FW"].indexOf(root.tab)
+            currentIndex: ["STK", "SW", "CAL", "CH", "CFG", "WIFI", "FW"].indexOf(root.tab)
+
+            // ════════ TAY CẦM (bo v1.5: cần lái / công tắc / hiệu chỉnh) ════
+            BoardRcPage {}
 
             // ════════ CÔNG TẮC ══════════════════════════════════════════════
             ColumnLayout {

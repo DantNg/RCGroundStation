@@ -107,6 +107,7 @@ qt_add_qml_module(LiteGCS
         qml/BatteryBadge.qml
         qml/FirmwarePage.qml
         qml/SplashScreen.qml
+        qml/BoardRcPage.qml
     RESOURCES
         qml/fonts/JetBrainsMono-Regular.ttf
         qml/fonts/ChakraPetch-Medium.ttf
