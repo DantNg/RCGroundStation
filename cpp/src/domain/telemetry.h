@@ -114,6 +114,16 @@ struct FlightModeInfo {
     int64_t updatedMs = 0;
 };
 
+// Module radio (mLRS / SiK) — từ RADIO_STATUS. mLRS TX chỉ gửi khi đã nối với RX
+// (1 Hz). rssi / remRssi đã đổi ra dBm; 0 = không hợp lệ (255 trong bản tin).
+struct RadioInfo {
+    int rssiDbm = 0;     // RSSI phía tay cầm (TX nhận từ RX)
+    int remRssiDbm = 0;  // RSSI phía drone (RX nhận từ TX)
+    int snr = 0;         // dB; mLRS ghi vào trường noise dạng 10 − SNR
+    bool snrValid = false;
+    int64_t updatedMs = 0;
+};
+
 // Sức khoẻ đường truyền phía nhận (do link worker duy trì).
 struct LinkStats {
     uint64_t framesReceived = 0;
@@ -145,6 +155,7 @@ struct TelemetrySnapshot {
     Vfr vfr;
     FlightModeInfo mode;
     LinkStats link;
+    RadioInfo radio;
     StatusText status;
     bool heartbeatSeen = false;
     int64_t lastHeartbeatMs = 0;

@@ -25,7 +25,13 @@ class TelemetryViewModel : public QObject {
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
     Q_PROPERTY(bool heartbeat READ heartbeat NOTIFY heartbeatChanged)
     Q_PROPERTY(QString linkSource READ linkSource NOTIFY linkSourceChanged)
-    Q_PROPERTY(int linkPct READ linkPct NOTIFY linkPctChanged)
+    Q_PROPERTY(int linkPct READ linkPct NOTIFY linkPctChanged)   // theo heartbeat của drone
+    // module radio (RADIO_STATUS của mLRS — chỉ có khi TX đã nối với RX)
+    Q_PROPERTY(bool radioValid READ radioValid NOTIFY radioChanged)
+    Q_PROPERTY(int rssi READ rssi NOTIFY radioChanged)          // dBm phía tay cầm, 0 = không có
+    Q_PROPERTY(int remRssi READ remRssi NOTIFY radioChanged)    // dBm phía drone, 0 = không có
+    Q_PROPERTY(int snr READ snr NOTIFY radioChanged)            // dB
+    Q_PROPERTY(int radioQuality READ radioQuality NOTIFY radioChanged) // 0..100 theo RSSI yếu hơn
 
     // ── chế độ / arm ────────────────────────────────────────────────────────
     Q_PROPERTY(bool armed READ armed NOTIFY armedChanged)
@@ -65,6 +71,11 @@ public:
     bool heartbeat() const { return m_heartbeat; }
     QString linkSource() const { return m_linkSource; }
     int linkPct() const { return m_linkPct; }
+    bool radioValid() const { return m_radioValid; }
+    int rssi() const { return m_rssi; }
+    int remRssi() const { return m_remRssi; }
+    int snr() const { return m_snr; }
+    int radioQuality() const { return m_radioQuality; }
 
     bool armed() const { return m_armed; }
     QString armLabel() const { return m_armed ? QStringLiteral("● ARMED") : QStringLiteral("○ DISARMED"); }
@@ -96,6 +107,7 @@ signals:
     void heartbeatChanged();
     void linkSourceChanged();
     void linkPctChanged();
+    void radioChanged();
     void armedChanged();
     void modeLabelChanged();
     void armElapsedChanged();
@@ -121,6 +133,8 @@ private:
     bool m_heartbeat = false;
     QString m_linkSource = QStringLiteral("—");
     int m_linkPct = 0;
+    bool m_radioValid = false;
+    int m_rssi = 0, m_remRssi = 0, m_snr = 0, m_radioQuality = 0;
     bool m_armed = false;
     QString m_modeLabel = QStringLiteral("—");
     QString m_armElapsed = QStringLiteral("00:00");

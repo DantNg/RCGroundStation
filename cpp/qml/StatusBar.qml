@@ -79,7 +79,7 @@ Rectangle {
                    text: "MODE"; color: Theme.dim; font.family: Theme.ui; font.pixelSize: 9; font.letterSpacing: 1.5 }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: telemetry.connected ? telemetry.modeLabel : "—"
+                text: telemetry.connected && telemetry.heartbeat ? telemetry.modeLabel : "—"
                 color: telemetry.modeLabel === "GUIDED" ? Theme.danger
                        : (telemetry.modeLabel === "LAND" ? Theme.warn : Theme.accent)
                 font.family: Theme.mono; font.pixelSize: 14; font.bold: true; font.letterSpacing: 0.6
@@ -93,10 +93,21 @@ Rectangle {
 
         VSep {}
 
-        // ── RF link ─────────────────────────────────────────────────────────
-        MiniStat {
-            label: "RF"; value: telemetry.linkPct + "%"
-            valueColor: telemetry.linkPct < 40 && telemetry.connected ? Theme.warn : Theme.text
+        // ── DRONE: heartbeat của chính drone (không tính heartbeat module radio) ─
+        Rectangle {
+            readonly property bool up: telemetry.connected && telemetry.linkPct > 0
+            readonly property color tint: !up ? Theme.danger : telemetry.linkPct >= 60 ? Theme.accent : Theme.warn
+            Layout.alignment: Qt.AlignVCenter
+            implicitWidth: drTxt.implicitWidth + 12; implicitHeight: 20; radius: 4
+            color: Qt.rgba(tint.r, tint.g, tint.b, 0.14)
+            border.color: tint
+            Text {
+                id: drTxt
+                anchors.centerIn: parent
+                text: parent.up ? "DRONE ✓ " + telemetry.linkPct + "%" : "DRONE ✗"
+                color: parent.tint
+                font.family: Theme.mono; font.pixelSize: 10; font.bold: true
+            }
         }
 
         // ── GPS ─────────────────────────────────────────────────────────────

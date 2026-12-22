@@ -80,6 +80,20 @@ void TelemetryDecoder::handle(const MavMessage &msg)
         });
         break;
     }
+    case MAVLINK_MSG_ID_RADIO_STATUS: {
+        mavlink_radio_status_t m;
+        mavlink_msg_radio_status_decode(&msg, &m);
+        // mLRS: rssi = rssi_i8_to_ap(dBm): 0..254 ↔ −120..−50 dBm, 255 = không hợp lệ
+        const auto toDbm = [](uint8_t v) { return v == 255 ? 0 : -120 + (v * 70 + 127) / 254; };
+        m_store->mutate([&](TelemetrySnapshot &s) {
+            s.radio.rssiDbm = toDbm(m.rssi);
+            s.radio.remRssiDbm = toDbm(m.remrssi);
+            s.radio.snrValid = m.noise != 255;
+            s.radio.snr = 10 - static_cast<int>(m.noise);
+            s.radio.updatedMs = now;
+        });
+        break;
+    }
     case MAVLINK_MSG_ID_ATTITUDE: {
         mavlink_attitude_t m;
         mavlink_msg_attitude_decode(&msg, &m);

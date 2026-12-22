@@ -44,9 +44,15 @@ Rectangle {
                sub: root.cardinal(telemetry.heading) }
         Tile { label: "GPS"; value: String(telemetry.satellites); unit: "sat"
                sub: telemetry.fixLabel; valueColor: Theme.accent }
-        Tile { label: "RF LINK"; value: telemetry.linkPct + "%"; unit: ""
-               sub: telemetry.linkPct > 75 ? "STRONG" : (telemetry.linkPct > 45 ? "NOMINAL" : "WEAK")
-               valueColor: telemetry.linkPct > 45 ? Theme.text : Theme.warn }
+        // sóng thật từ RADIO_STATUS (mLRS chỉ gửi khi TX đã nối RX): RSSI yếu hơn
+        // trong hai chiều; không có ⇒ "NO RX"
+        Tile { label: "RF LINK"
+               value: telemetry.radioValid ? telemetry.radioQuality + "%" : "—"; unit: ""
+               sub: telemetry.radioValid
+                    ? "↓" + (telemetry.rssi || "—") + " ↑" + (telemetry.remRssi || "—") + "dBm · SNR " + telemetry.snr
+                    : (telemetry.connected ? "NO RX · KHÔNG CÓ SÓNG" : "CHƯA MỞ CỔNG")
+               valueColor: !telemetry.radioValid ? Theme.danger
+                           : telemetry.radioQuality > 45 ? Theme.text : Theme.warn }
         Tile { label: "BATTERY"; last: true
                value: (telemetry.battPct < 0 ? "—" : telemetry.battPct + "%"); unit: ""
                sub: telemetry.battVolt.toFixed(1) + "V · " + telemetry.battCurrent.toFixed(1) + "A"

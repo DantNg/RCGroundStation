@@ -5,6 +5,7 @@
 
 #include <QTimer>
 
+#include <algorithm>
 #include <cmath>
 
 namespace gcs::bridge {
@@ -12,8 +13,9 @@ namespace gcs::bridge {
 namespace {
 constexpr double kRadToDeg = 180.0 / M_PI;
 constexpr int64_t kHeartbeatTimeoutMs = 3000; // heartbeat coi là "sống" trong 3 s
-constexpr int64_t kLinkFullMs = 1000;         // < 1 s kể từ frame cuối = 100%
+constexpr int64_t kLinkFullMs = 1500;         // heartbeat drone 1 Hz: < 1.5 s = 100%
 constexpr int64_t kLinkZeroMs = 5000;         // > 5 s = 0%
+constexpr int64_t kRadioTimeoutMs = 3000;     // RADIO_STATUS 1 Hz: quá 3 s = không có RX
 
 QString formatElapsed(int64_t ms)
 {
@@ -57,10 +59,12 @@ void TelemetryViewModel::poll()
 
     if (s.link.sourceName != m_linkSource) { m_linkSource = s.link.sourceName; emit linkSourceChanged(); }
 
-    // linkPct: suy từ độ tươi của frame cuối (100% khi < 1 s, 0% khi > 5 s).
+    // linkPct: theo độ tươi HEARTBEAT của chính drone (decoder đã bỏ heartbeat của
+    // module radio / GCS — autopilot INVALID). Trước đây tính theo frame bất kỳ nên
+    // module mLRS TX tự phát heartbeat là đủ 100% dù chưa bật RX.
     int linkPct = 0;
     if (connected) {
-        const int64_t age = s.link.lastFrameMs > 0 ? (now - s.link.lastFrameMs) : kLinkZeroMs;
+        const int64_t age = s.heartbeatSeen ? (now - s.lastHeartbeatMs) : kLinkZeroMs;
         if (age <= kLinkFullMs)
             linkPct = 100;
         else if (age >= kLinkZeroMs)
@@ -69,6 +73,31 @@ void TelemetryViewModel::poll()
             linkPct = static_cast<int>(100.0 * (kLinkZeroMs - age) / (kLinkZeroMs - kLinkFullMs));
     }
     if (linkPct != m_linkPct) { m_linkPct = linkPct; emit linkPctChanged(); }
+
+    // ── module radio (RADIO_STATUS) ─────────────────────────────────────────
+    const bool radioValid = connected && s.radio.updatedMs > 0 && now - s.radio.updatedMs < kRadioTimeoutMs
+                            && (s.radio.rssiDbm != 0 || s.radio.remRssiDbm != 0);
+    const int rssi = radioValid ? s.radio.rssiDbm : 0;
+    const int remRssi = radioValid ? s.radio.remRssiDbm : 0;
+    const int snr = radioValid && s.radio.snrValid ? s.radio.snr : 0;
+    // chất lượng sóng 0..100 theo RSSI yếu hơn trong hai chiều: −120 dBm = 0, −50 dBm = 100
+    int quality = 0;
+    if (radioValid) {
+        int worst = 0;
+        for (int v : {rssi, remRssi})
+            if (v != 0 && (worst == 0 || v < worst))
+                worst = v;
+        quality = std::clamp((worst + 120) * 100 / 70, 0, 100);
+    }
+    if (radioValid != m_radioValid || rssi != m_rssi || remRssi != m_remRssi || snr != m_snr
+        || quality != m_radioQuality) {
+        m_radioValid = radioValid;
+        m_rssi = rssi;
+        m_remRssi = remRssi;
+        m_snr = snr;
+        m_radioQuality = quality;
+        emit radioChanged();
+    }
 
     // ── chế độ / arm ────────────────────────────────────────────────────────
     const bool armed = s.mode.armed;
