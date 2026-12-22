@@ -34,14 +34,64 @@ status() { # state commit message
 }
 
 cd "$REPO" || exit 1
+# Ghi object/ref xuống thẻ nhớ ngay (fsync): mất điện giữa lúc tải không còn
+# để lại file object rỗng làm hỏng kho.
+git config core.fsync committed 2>/dev/null
+
 OLD="$(git rev-parse HEAD)"
 OLD_SHORT="$(git rev-parse --short=7 HEAD)"
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 
+repo_ok() { # HEAD đọc được và object không rỗng
+	git cat-file -e "HEAD^{commit}" 2>/dev/null &&
+		[ -z "$(find .git/objects -type f -empty -print -quit)" ]
+}
+
+# Kho hỏng (thường do mất điện lúc đang fetch/merge): xoá object rỗng + pack
+# dở dang rồi tải lại; vẫn hỏng thì clone mới thay .git. Giữ file chưa theo dõi,
+# đưa file đang theo dõi về đúng commit (thay đổi tay trên Pi sẽ mất).
+repair_repo() {
+	echo "--- repair: kho git hỏng, đang sửa" >> "$LOG"
+	find .git/objects -type f -empty -delete 2>/dev/null
+	rm -f .git/objects/pack/tmp_* .git/*.lock .git/refs/heads/*.lock 2>/dev/null
+	if timeout 120 git fetch -q origin "$BRANCH" >> "$LOG" 2>&1 &&
+		git cat-file -e "origin/$BRANCH^{commit}" 2>/dev/null; then
+		git cat-file -e "HEAD^{commit}" 2>/dev/null ||
+			git update-ref HEAD "origin/$BRANCH" >> "$LOG" 2>&1
+	else
+		local url tmp="$REPO/.git-repair-tmp"
+		url="$(git config --get remote.origin.url)"
+		rm -rf "$tmp"
+		timeout 600 git clone -q --no-checkout -b "$BRANCH" "$url" "$tmp" >> "$LOG" 2>&1 || {
+			rm -rf "$tmp"; return 1; }
+		rm -rf "$REPO/.git.broken" && mv "$REPO/.git" "$REPO/.git.broken" &&
+			mv "$tmp/.git" "$REPO/.git" && rm -rf "$tmp" || return 1
+		git config core.fsync committed
+	fi
+	git reset -q --hard HEAD >> "$LOG" 2>&1 || return 1
+	repo_ok || return 1
+	rm -rf "$REPO/.git.broken"
+	# đổi mốc rollback sang bản build tốt gần nhất (nếu còn trong kho)
+	local built; built="$(cat "$BUILT" 2>/dev/null)"
+	if [ -n "$built" ] && git cat-file -e "$built^{commit}" 2>/dev/null; then OLD="$built"; else OLD="$(git rev-parse HEAD)"; fi
+	OLD_SHORT="$(git rev-parse --short=7 "$OLD")"
+	echo "--- repair: xong, HEAD $(git rev-parse --short=7 HEAD)" >> "$LOG"
+}
+
 status checking "$OLD_SHORT" "Đang kiểm tra bản mới"
+if ! repo_ok; then
+	status checking "$OLD_SHORT" "Kho git hỏng — đang tự sửa"
+	repair_repo || { status failed "$OLD_SHORT" "Kho git hỏng, tự sửa không được (xem ~/.lite_gcs/update.log)"; exit 0; }
+fi
 if ! timeout 60 git fetch -q origin "$BRANCH" >> "$LOG" 2>&1; then
-	status offline "$OLD_SHORT" "Không tới được máy chủ git (chưa có mạng?)"
-	exit 0
+	# fetch lỗi chưa chắc là mất mạng: hỏi thẳng máy chủ
+	if ! timeout 20 git ls-remote -q origin "$BRANCH" > /dev/null 2>> "$LOG"; then
+		status offline "$OLD_SHORT" "Không tới được máy chủ git (chưa có mạng?)"
+		exit 0
+	fi
+	status checking "$OLD_SHORT" "Kho git hỏng — đang tự sửa"
+	repair_repo && timeout 60 git fetch -q origin "$BRANCH" >> "$LOG" 2>&1 ||
+		{ status failed "$OLD_SHORT" "Kho git hỏng, tự sửa không được (xem ~/.lite_gcs/update.log)"; exit 0; }
 fi
 
 NEW="$(git rev-parse "origin/$BRANCH")"

@@ -32,7 +32,7 @@ Nút **KIỂM TRA** trong dòng PHẦN MỀM chạy kiểm tra ngay, không ph�
 | `building` | đang build |
 | `ready` | bản mới đã build xong, chờ khởi động lại |
 | `uptodate` | đang chạy bản mới nhất |
-| `offline` | không có mạng hoặc không tới được máy chủ git |
+| `offline` | không có mạng hoặc không tới được máy chủ git (kho git hỏng do mất điện thì script tự sửa: xoá object rỗng, tải lại, cần thì clone mới) |
 | `failed` | cần xử lý tay (nhánh lệch, file sửa tay bị trùng, build lỗi) |
 
 Image Buildroot (thư mục `buildroot/`) không dùng cơ chế này, vì image đó không có git và trình biên dịch.
