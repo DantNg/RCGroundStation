@@ -75,7 +75,15 @@ ApplicationWindow {
             clip: true
 
             // view chính đang hiển thị: "MAP" | "CAM" | "HUD"
-            property string mainView: "MAP"
+            property string mainView: VideoSource.present ? "CAM" : "MAP"
+            // cắm card capture / webcam → tự chuyển sang CAM; rút ra → về MAP
+            Connections {
+                target: VideoSource
+                function onPresentChanged() {
+                    if (VideoSource.present) device.mainView = "CAM";
+                    else if (device.mainView === "CAM") device.mainView = "MAP";
+                }
+            }
             // trang cài đặt RC (⚙ trên thanh trạng thái)
             property bool settingsOpen: Qt.application.arguments.indexOf("--rc-setup") >= 0
             // hộp chọn đường truyền mở bằng ↻ LINK (kể cả khi đang kết nối)

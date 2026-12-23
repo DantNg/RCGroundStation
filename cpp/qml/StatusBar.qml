@@ -110,6 +110,31 @@ Rectangle {
             }
         }
 
+        // ── CAM: thiết bị quay USB (card capture HDMI) đã nhận / đang có hình ──
+        Rectangle {
+            readonly property color tint: VideoSource.streaming ? Theme.accent
+                                          : VideoSource.present ? Theme.warn : Theme.dim
+            Layout.alignment: Qt.AlignVCenter
+            implicitWidth: camRow.implicitWidth + 10; implicitHeight: 20; radius: 4
+            color: VideoSource.present ? Qt.rgba(tint.r, tint.g, tint.b, 0.14) : "transparent"
+            border.color: VideoSource.present ? tint : Theme.stroke
+            Row {
+                id: camRow
+                anchors.centerIn: parent; spacing: 3
+                Rectangle {
+                    width: 6; height: 6; radius: 3; color: parent.parent.tint
+                    anchors.verticalCenter: parent.verticalCenter
+                    SequentialAnimation on opacity {
+                        running: VideoSource.streaming; loops: Animation.Infinite
+                        NumberAnimation { to: 0.25; duration: 600 }
+                        NumberAnimation { to: 1.0; duration: 600 }
+                    }
+                }
+                Text { text: "CAM"; color: parent.parent.tint
+                       font.family: Theme.mono; font.pixelSize: 9; font.bold: true }
+            }
+        }
+
         // ── GPS ─────────────────────────────────────────────────────────────
         MiniStat {
             label: "GPS"

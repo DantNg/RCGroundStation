@@ -1,6 +1,6 @@
-// Vùng xem CAM — webcam thật (Qt Multimedia) làm "downlink FPV", phủ overlay
-// theo mockup: reticle 4 góc, REC + đồng hồ, badge SPD/ALT hai bên, hướng dưới.
-// Feed RTSP/H.265 thật sau này chỉ cần thay Camera bằng MediaPlayer(source: url).
+// Vùng xem CAM — hình FPV từ thiết bị quay USB (card capture HDMI cắm HDMI-out
+// của kính FPV, hoặc webcam), tự nhận qua VideoSource; phủ overlay theo mockup:
+// reticle 4 góc, REC + đồng hồ, badge SPD/ALT hai bên, hướng dưới.
 import QtQuick
 import QtMultimedia
 import GroundCtrl
@@ -10,8 +10,8 @@ Item {
     property bool active: true
     clip: true
 
-    MediaDevices { id: devices }
-    readonly property bool hasCamera: devices.videoInputs.length > 0
+    // thiết bị quay USB (card capture HDMI / webcam) — tự nhận, cắm/rút nóng
+    readonly property bool hasCamera: VideoSource.present
 
     // nền sọc khi không có feed
     Rectangle {
@@ -27,15 +27,52 @@ Item {
     CaptureSession {
         camera: Camera {
             id: cam
-            cameraDevice: devices.defaultVideoInput
+            cameraDevice: VideoSource.present ? VideoSource.device : mediaDefault.defaultVideoInput
             active: root.active && root.hasCamera
+            onCameraDeviceChanged: root.applyFormat()
+            onErrorOccurred: (err, msg) => {
+                VideoSource.error = msg;
+                console.warn("camera:", msg);
+                retry.restart();
+            }
+            onActiveChanged: if (!active) VideoSource.streaming = false
         }
         videoOutput: view
     }
+    MediaDevices { id: mediaDefault }
+
+    function applyFormat() {
+        const f = VideoSource.bestFormat(cam.cameraDevice);
+        if (f) cam.cameraFormat = f;
+    }
+    Component.onCompleted: applyFormat()
+
+    // lỗi (rút cáp, thiết bị bận…) → thử mở lại sau 2 s
+    Timer {
+        id: retry
+        interval: 2000
+        onTriggered: {
+            if (!root.active || !root.hasCamera) return;
+            cam.active = false;
+            root.applyFormat();
+            cam.active = Qt.binding(() => root.active && root.hasCamera);
+        }
+    }
+
+    // có khung hình tới → đang phát; quá 1.5 s không có khung → coi như mất hình
+    Connections {
+        target: view.videoSink
+        function onVideoFrameChanged() {
+            if (!VideoSource.streaming) { VideoSource.streaming = true; VideoSource.error = ""; }
+            frameWatch.restart();
+        }
+    }
+    Timer { id: frameWatch; interval: 1500; onTriggered: VideoSource.streaming = false }
+
     VideoOutput {
         id: view
         anchors.fill: parent
-        fillMode: VideoOutput.PreserveAspectCrop
+        fillMode: VideoOutput.PreserveAspectFit
         visible: root.hasCamera && root.active
     }
 
@@ -46,8 +83,18 @@ Item {
         visible: !view.visible
         Text { text: "◉ CAMERA FEED"; color: "#5c6560"; font.family: Theme.mono; font.pixelSize: 12; font.letterSpacing: 4
                anchors.horizontalCenter: parent.horizontalCenter }
-        Text { text: "NO INPUT · H.265 · 30 FPS · GIMBAL −12°"; color: "#454d49"; font.family: Theme.mono; font.pixelSize: 9; font.letterSpacing: 1
+        Text { text: "NO INPUT · CẮM CARD CAPTURE HDMI / WEBCAM USB"; color: "#454d49"; font.family: Theme.mono; font.pixelSize: 9; font.letterSpacing: 1
                anchors.horizontalCenter: parent.horizontalCenter }
+    }
+
+    // có thiết bị nhưng chưa có hình (đang mở / mất tín hiệu HDMI)
+    Text {
+        anchors.centerIn: parent
+        anchors.verticalCenterOffset: 60
+        visible: root.hasCamera && root.active && !VideoSource.streaming
+        text: VideoSource.error !== "" ? "⚠ " + VideoSource.error : "◌ ĐANG MỞ " + VideoSource.name.toUpperCase() + "…"
+        color: VideoSource.error !== "" ? Theme.warn : "#8a938d"
+        font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 1
     }
 
     // ── reticle giữa ────────────────────────────────────────────────────────

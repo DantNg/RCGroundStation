@@ -9,6 +9,7 @@
 // Kết nối. Thử không cần phần cứng: chạy bộ mô phỏng rồi kết nối UDP cổng 14550.
 #include "app/controller.h"
 #include "app/firmware_flasher.h"
+#include "app/map_cache.h"
 #include "app/update_manager.h"
 #include "board/board_link.h"
 #include "bridge/backend.h"
@@ -89,6 +90,11 @@ int main(int argc, char *argv[])
         QUrl::fromLocalFile(QCoreApplication::applicationDirPath() + QStringLiteral("/providers/"))
             .toString();
     engine.rootContext()->setContextProperty(QStringLiteral("mapProvidersUrl"), providersUrl);
+    // Bộ đệm tile cố định + tải trước để bản đồ chạy khi không có mạng.
+    gcs::app::MapCache mapCache;
+    engine.rootContext()->setContextProperty(QStringLiteral("mapCache"), &mapCache);
+    engine.rootContext()->setContextProperty(QStringLiteral("mapCacheDiskBytes"),
+                                             gcs::app::MapCache::kDiskBytes);
 
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,

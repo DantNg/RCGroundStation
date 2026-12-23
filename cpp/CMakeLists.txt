@@ -46,6 +46,7 @@ set(SOURCES
     src/app/controller.cpp
     src/app/update_manager.cpp
     src/app/firmware_flasher.cpp
+    src/app/map_cache.cpp
 
     src/rc/rc_link.cpp
     src/board/board_link.cpp
@@ -83,7 +84,7 @@ target_include_directories(LiteGCS SYSTEM PRIVATE
 # ── module QML "GroundCtrl" ───────────────────────────────────────────────────
 # RESOURCE_PREFIX /qt/qml là BẮT BUỘC để loadFromModule("GroundCtrl","Main") tìm
 # được type Main; Theme là singleton (pragma Singleton + thuộc tính dưới đây).
-set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/Theme.qml qml/VideoSource.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(LiteGCS
     URI GroundCtrl
@@ -108,6 +109,7 @@ qt_add_qml_module(LiteGCS
         qml/FirmwarePage.qml
         qml/SplashScreen.qml
         qml/BoardRcPage.qml
+        qml/VideoSource.qml
     RESOURCES
         qml/fonts/JetBrainsMono-Regular.ttf
         qml/fonts/ChakraPetch-Medium.ttf

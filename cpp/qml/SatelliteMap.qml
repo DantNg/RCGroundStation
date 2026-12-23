@@ -5,6 +5,11 @@
 // `mapProvidersUrl` tới thư mục providers/ (cạnh binary) chứa file "satellite"
 // (Esri) + "street" (OSM). Khi tải xong, chọn map type SatelliteMapDay.
 //
+// KHÔNG CÓ MẠNG: tile được lưu cố định ở ~/.lite_gcs/tiles (mapCache, C++) —
+// tile đã xem + vùng tải trước quanh drone (tự động khi có toạ độ và có mạng)
+// hoặc vùng đang xem (nút ⬇ LƯU OFFLINE). Tâm bản đồ cuối được nhớ để khởi
+// động lại mở đúng vùng đã có tile.
+//
 // Overlay chiến thuật giữ nguyên tinh thần mockup: la bàn, toạ độ, ký hiệu drone
 // xoay theo hướng, dấu HOME, và tap-để-GOTO → backend.flyTo() (lệnh GUIDED thật).
 import QtQuick
@@ -27,6 +32,11 @@ Item {
         PluginParameter { name: "osm.mapping.providersrepository.address"; value: mapProvidersUrl }
         PluginParameter { name: "osm.mapping.highdpi_tiles"; value: "false" }
         PluginParameter { name: "osm.useragent"; value: "LiteGCS-QML/1.0 (ground station)" }
+        // bộ đệm đĩa cố định, đủ lớn để không tự xoá tile (mặc định chỉ 50 MB)
+        PluginParameter { name: "osm.mapping.cache.directory"; value: mapCache.directory }
+        PluginParameter { name: "osm.mapping.cache.disk.cost_strategy"; value: "bytesize" }
+        PluginParameter { name: "osm.mapping.cache.disk.size"; value: String(mapCacheDiskBytes) }
+        PluginParameter { name: "osm.mapping.cache.memory.size"; value: "33554432" }
     }
 
     // ghi HOME ở fix hợp lệ đầu tiên + bám phương tiện khi đang theo dõi
@@ -37,6 +47,32 @@ Item {
                 root.homeCoord = QtPositioning.coordinate(telemetry.lat, telemetry.lon);
             if (root.follow && telemetry.posValid)
                 map.center = QtPositioning.coordinate(telemetry.lat, telemetry.lon);
+            if (telemetry.posValid) root.autoPrefetch(telemetry.lat, telemetry.lon);
+        }
+    }
+
+    // ── tải trước tile quanh drone (để lần sau mất mạng vẫn có bản đồ) ───────
+    // Mỗi khi drone ở xa tâm lần tải trước > 1 km: z10–16 trong 8 km, z17–19
+    // trong 1.2 km (~2–3 nghìn tile, ~50 MB). Không có mạng thì mapCache tự chờ.
+    property var prefetchCenter: null
+    function autoPrefetch(lat, lon) {
+        const here = QtPositioning.coordinate(lat, lon);
+        if (prefetchCenter !== null && prefetchCenter.distanceTo(here) < 1000)
+            return;
+        prefetchCenter = here;
+        mapCache.saveAround(lat, lon, 8.0, 10, 16);
+        mapCache.saveAround(lat, lon, 1.2, 17, 19);
+    }
+    // nhớ tâm bản đồ (10 s/lần) để khởi động lại mở đúng vùng đã có tile
+    Timer {
+        interval: 10000; repeat: true; running: true
+        property var last: null
+        onTriggered: {
+            const c = map.center;
+            if (last === null || last.distanceTo(c) > 50) {
+                mapCache.rememberCenter(c.latitude, c.longitude);
+                last = c;
+            }
         }
     }
 
@@ -93,7 +129,9 @@ Item {
         Component.onCompleted: {
             center = telemetry.posValid
                 ? QtPositioning.coordinate(telemetry.lat, telemetry.lon)
-                : QtPositioning.coordinate(21.0278, 105.8342); // Hà Nội (mặc định)
+                : mapCache.hasLast
+                  ? QtPositioning.coordinate(mapCache.lastLat, mapCache.lastLon) // vùng xem lần trước
+                  : QtPositioning.coordinate(21.0278, 105.8342); // Hà Nội (mặc định)
             selectSatellite();
         }
         onSupportedMapTypesChanged: selectSatellite()
@@ -191,6 +229,44 @@ Item {
                 root.follow = true;
                 if (telemetry.posValid)
                     map.center = QtPositioning.coordinate(telemetry.lat, telemetry.lon);
+            }
+        }
+    }
+
+    // ── ⬇ LƯU OFFLINE: tải vùng đang xem (zoom hiện tại − 3 … 19) ──────────
+    Rectangle {
+        id: saveBtn
+        anchors.right: parent.right; anchors.bottom: parent.bottom
+        anchors.rightMargin: 8
+        anchors.bottomMargin: root.follow ? 8 : 40
+        width: saveTxt.implicitWidth + 16; height: 26; radius: 6
+        readonly property color tint: mapCache.paused ? Theme.warn : Theme.accent
+        color: saveMa.pressed ? "#2637e0a0" : "#cc0a0d0b"
+        border.color: tint
+        property string note: ""
+        Text {
+            id: saveTxt
+            anchors.centerIn: parent
+            text: saveBtn.note !== "" ? saveBtn.note
+                  : mapCache.paused ? "⚠ CHỜ MẠNG " + mapCache.done + "/" + mapCache.total
+                  : mapCache.busy ? "⬇ " + mapCache.done + "/" + mapCache.total + "  ✕"
+                  : "⬇ LƯU OFFLINE"
+            color: saveBtn.tint
+            font.family: Theme.mono; font.pixelSize: 10; font.bold: true
+        }
+        Timer { id: noteClear; interval: 2500; onTriggered: saveBtn.note = "" }
+        MouseArea {
+            id: saveMa
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                if (mapCache.busy) { mapCache.cancel(); return; }
+                const r = map.visibleRegion.boundingGeoRectangle();
+                const z0 = Math.max(8, Math.floor(map.zoomLevel) - 3);
+                const n = mapCache.saveArea(r.bottomLeft.latitude, r.topLeft.longitude,
+                                            r.topLeft.latitude, r.bottomRight.longitude, z0, 19);
+                saveBtn.note = n > 0 ? "⬇ " + n + " TILE" : "✓ VÙNG NÀY ĐÃ LƯU";
+                noteClear.restart();
             }
         }
     }
