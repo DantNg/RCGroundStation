@@ -5,7 +5,8 @@
 // (phiên hiệu chỉnh trên STM32: chọn kênh → BẮT ĐẦU → quét → CHỤP TÂM → ÁP DỤNG)
 // · KÊNH (CH1..CH8 + đảo chiều) · CẤU HÌNH (cần lái qua radio / Pi, giá trị giữ,
 // xuất RC, LƯU / BỎ THAY ĐỔI / MẶC ĐỊNH, thoát ứng dụng) · WI-FI (WifiPage.qml)
-// · NẠP FW (FirmwarePage.qml: E77 / STM32 qua SWD).
+// · NẠP FW (FirmwarePage.qml: E77 / STM32 qua SWD) · HỆ THỐNG (SystemPage.qml:
+// nhiệt độ, CPU, RAM, quạt, điện áp của Pi).
 // Thao tác nguy hiểm đều hỏi xác nhận
 // (PI_UI_AGENT_GUIDE.md §6). Số liệu từ context property `rc` (RcViewModel).
 // Nút ≥ 34px logic (~50px thật trên màn 1280×720) cho dễ chạm.
@@ -75,11 +76,11 @@ Rectangle {
             Repeater {
                 model: [ { k: "STK", t: "TAY CẦM" }, { k: "SW", t: "CÔNG TẮC" }, { k: "CAL", t: "HIỆU CHỈNH" },
                          { k: "CH", t: "KÊNH" }, { k: "CFG", t: "CẤU HÌNH" }, { k: "WIFI", t: "WI-FI" },
-                         { k: "FW", t: "NẠP FW" } ]
+                         { k: "FW", t: "NẠP FW" }, { k: "SYS", t: "HỆ THỐNG" } ]
                 delegate: Rectangle {
                     required property var modelData
                     readonly property bool sel: root.tab === modelData.k
-                    implicitWidth: tabTxt.implicitWidth + 22; implicitHeight: 34; radius: 6
+                    implicitWidth: tabTxt.implicitWidth + 14; implicitHeight: 34; radius: 6
                     color: sel ? Theme.accent : Theme.panel
                     border.color: sel ? Theme.accent : Theme.strokeBtn
                     Text { id: tabTxt; anchors.centerIn: parent; text: modelData.t
@@ -111,8 +112,7 @@ Rectangle {
                     id: linkTxt
                     anchors.centerIn: parent
                     text: rc.connected ? "● RC " + rc.fps + " fps · drop " + rc.dropped
-                          : (rc.portOpen ? "○ RC MẤT TÍN HIỆU"
-                             : "○ RC CHƯA MỞ " + (rc.portName === "" ? "CỔNG" : rc.portName))
+                          : (rc.portOpen ? "○ RC MẤT TÍN HIỆU" : "○ RC TẮT")
                     color: rc.connected ? Theme.accent : Theme.dangerSoft
                     font.family: Theme.mono; font.pixelSize: 11; font.bold: true
                 }
@@ -155,7 +155,7 @@ Rectangle {
         StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: ["STK", "SW", "CAL", "CH", "CFG", "WIFI", "FW"].indexOf(root.tab)
+            currentIndex: ["STK", "SW", "CAL", "CH", "CFG", "WIFI", "FW", "SYS"].indexOf(root.tab)
 
             // ════════ TAY CẦM (bo v1.5: cần lái / công tắc / hiệu chỉnh) ════
             BoardRcPage {}
@@ -745,6 +745,9 @@ Rectangle {
 
             // ════════ NẠP FW (E77 / STM32 qua SWD) ══════════════════════════
             FirmwarePage {}
+
+            // ════════ HỆ THỐNG (nhiệt độ / CPU của tay điều khiển) ═════════
+            SystemPage {}
         }
     }
 

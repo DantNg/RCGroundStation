@@ -10,6 +10,7 @@
 #include "app/controller.h"
 #include "app/firmware_flasher.h"
 #include "app/map_cache.h"
+#include "app/system_monitor.h"
 #include "app/update_manager.h"
 #include "board/board_link.h"
 #include "bridge/backend.h"
@@ -91,6 +92,9 @@ int main(int argc, char *argv[])
             .toString();
     engine.rootContext()->setContextProperty(QStringLiteral("mapProvidersUrl"), providersUrl);
     // Bộ đệm tile cố định + tải trước để bản đồ chạy khi không có mạng.
+    // nhiệt độ / CPU của tay điều khiển (CÀI ĐẶT › HỆ THỐNG)
+    gcs::app::SystemMonitor sysmon;
+    engine.rootContext()->setContextProperty(QStringLiteral("sysmon"), &sysmon);
     gcs::app::MapCache mapCache;
     engine.rootContext()->setContextProperty(QStringLiteral("mapCache"), &mapCache);
     engine.rootContext()->setContextProperty(QStringLiteral("mapCacheDiskBytes"),

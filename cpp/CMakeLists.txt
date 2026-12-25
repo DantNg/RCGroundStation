@@ -47,6 +47,7 @@ set(SOURCES
     src/app/update_manager.cpp
     src/app/firmware_flasher.cpp
     src/app/map_cache.cpp
+    src/app/system_monitor.cpp
 
     src/rc/rc_link.cpp
     src/board/board_link.cpp
@@ -110,6 +111,7 @@ qt_add_qml_module(LiteGCS
         qml/SplashScreen.qml
         qml/BoardRcPage.qml
         qml/VideoSource.qml
+        qml/SystemPage.qml
     RESOURCES
         qml/fonts/JetBrainsMono-Regular.ttf
         qml/fonts/ChakraPetch-Medium.ttf
