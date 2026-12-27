@@ -11,6 +11,7 @@
 #include "app/firmware_flasher.h"
 #include "app/map_cache.h"
 #include "app/system_monitor.h"
+#include "app/flight_recorder.h"
 #include "app/update_manager.h"
 #include "board/board_link.h"
 #include "bridge/backend.h"
@@ -95,6 +96,9 @@ int main(int argc, char *argv[])
     // nhiệt độ / CPU của tay điều khiển (CÀI ĐẶT › HỆ THỐNG)
     gcs::app::SystemMonitor sysmon;
     engine.rootContext()->setContextProperty(QStringLiteral("sysmon"), &sysmon);
+    // nhật ký bay: telemetry + video, xem lại (CÀI ĐẶT › NHẬT KÝ BAY)
+    gcs::app::FlightRecorder flightLog(&telemetry);
+    engine.rootContext()->setContextProperty(QStringLiteral("flightLog"), &flightLog);
     gcs::app::MapCache mapCache;
     engine.rootContext()->setContextProperty(QStringLiteral("mapCache"), &mapCache);
     engine.rootContext()->setContextProperty(QStringLiteral("mapCacheDiskBytes"),

@@ -28,7 +28,8 @@ Item {
         camera: Camera {
             id: cam
             cameraDevice: VideoSource.present ? VideoSource.device : mediaDefault.defaultVideoInput
-            active: root.active && root.hasCamera
+            // chạy cả khi đang ở MAP/HUD nếu đang ghi chuyến bay (để ghi video)
+            active: (root.active || root.wantRec) && root.hasCamera
             onCameraDeviceChanged: root.applyFormat()
             onErrorOccurred: (err, msg) => {
                 VideoSource.error = msg;
@@ -38,8 +39,39 @@ Item {
             onActiveChanged: if (!active) VideoSource.streaming = false
         }
         videoOutput: view
+        // ghi video FPV cùng nhật ký bay (FlightRecorder: flightLog.videoPath)
+        recorder: MediaRecorder {
+            id: rec
+            quality: MediaRecorder.NormalQuality
+            encodingMode: MediaRecorder.ConstantQualityEncoding
+            mediaFormat {
+                fileFormat: MediaFormat.MPEG4
+                videoCodec: MediaFormat.VideoCodec.H264
+            }
+            onRecorderStateChanged: {
+                if (recorderState === MediaRecorder.RecordingState)
+                    flightLog.videoStarted(actualLocation.toString());
+                else if (recorderState === MediaRecorder.StoppedState)
+                    flightLog.videoStopped();
+            }
+            onErrorOccurred: (err, msg) => console.warn("recorder:", msg)
+        }
     }
     MediaDevices { id: mediaDefault }
+
+    // đang ghi chuyến bay + có thiết bị quay → ghi video khi đã có hình
+    readonly property bool wantRec: flightLog.recording && root.hasCamera
+    function syncRec() {
+        if (wantRec && VideoSource.streaming && rec.recorderState === MediaRecorder.StoppedState) {
+            const p = flightLog.videoPath;
+            rec.outputLocation = (p.startsWith("/") ? "file://" : "file:///") + p;
+            rec.record();
+        } else if (!wantRec && rec.recorderState !== MediaRecorder.StoppedState) {
+            rec.stop();
+        }
+    }
+    onWantRecChanged: syncRec()
+    Connections { target: VideoSource; function onStreamingChanged() { root.syncRec() } }
 
     function applyFormat() {
         const f = VideoSource.bestFormat(cam.cameraDevice);
@@ -52,10 +84,10 @@ Item {
         id: retry
         interval: 2000
         onTriggered: {
-            if (!root.active || !root.hasCamera) return;
+            if (!(root.active || root.wantRec) || !root.hasCamera) return;
             cam.active = false;
             root.applyFormat();
-            cam.active = Qt.binding(() => root.active && root.hasCamera);
+            cam.active = Qt.binding(() => (root.active || root.wantRec) && root.hasCamera);
         }
     }
 
@@ -121,6 +153,7 @@ Item {
     // ── REC + đồng hồ (trên-trái) ───────────────────────────────────────────
     Row {
         x: 10; y: 10; spacing: 6
+        visible: flightLog.recording
         Rectangle {
             width: 8; height: 8; radius: 4; color: "#ff4d4d"; anchors.verticalCenter: parent.verticalCenter
             SequentialAnimation on opacity {
@@ -129,7 +162,7 @@ Item {
                 NumberAnimation { to: 1.0; duration: 550 }
             }
         }
-        Text { text: "REC " + telemetry.armElapsed; color: "#ff6b6b"
+        Text { text: "REC " + flightLog.elapsed + (rec.recorderState === MediaRecorder.RecordingState ? " · VIDEO" : ""); color: "#ff6b6b"
                font.family: Theme.mono; font.pixelSize: 10; anchors.verticalCenter: parent.verticalCenter }
     }
 

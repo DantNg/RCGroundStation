@@ -76,16 +76,17 @@ Rectangle {
             Repeater {
                 model: [ { k: "STK", t: "TAY CẦM" }, { k: "SW", t: "CÔNG TẮC" }, { k: "CAL", t: "HIỆU CHỈNH" },
                          { k: "CH", t: "KÊNH" }, { k: "CFG", t: "CẤU HÌNH" }, { k: "WIFI", t: "WI-FI" },
-                         { k: "FW", t: "NẠP FW" }, { k: "SYS", t: "HỆ THỐNG" } ]
+                         { k: "FW", t: "NẠP FW" }, { k: "SYS", t: "HỆ THỐNG" },
+                         { k: "LOG", t: "NHẬT KÝ BAY" } ]
                 delegate: Rectangle {
                     required property var modelData
                     readonly property bool sel: root.tab === modelData.k
-                    implicitWidth: tabTxt.implicitWidth + 14; implicitHeight: 34; radius: 6
+                    implicitWidth: tabTxt.implicitWidth + 12; implicitHeight: 34; radius: 6
                     color: sel ? Theme.accent : Theme.panel
                     border.color: sel ? Theme.accent : Theme.strokeBtn
                     Text { id: tabTxt; anchors.centerIn: parent; text: modelData.t
                            color: parent.sel ? "#04140d" : Theme.text
-                           font.family: Theme.mono; font.pixelSize: 11; font.bold: true }
+                           font.family: Theme.mono; font.pixelSize: 10; font.bold: true }
                     MouseArea { anchors.fill: parent; onClicked: root.tab = modelData.k }
                 }
             }
@@ -155,7 +156,7 @@ Rectangle {
         StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: ["STK", "SW", "CAL", "CH", "CFG", "WIFI", "FW", "SYS"].indexOf(root.tab)
+            currentIndex: ["STK", "SW", "CAL", "CH", "CFG", "WIFI", "FW", "SYS", "LOG"].indexOf(root.tab)
 
             // ════════ TAY CẦM (bo v1.5: cần lái / công tắc / hiệu chỉnh) ════
             BoardRcPage {}
@@ -748,6 +749,9 @@ Rectangle {
 
             // ════════ HỆ THỐNG (nhiệt độ / CPU của tay điều khiển) ═════════
             SystemPage {}
+
+            // ════════ NHẬT KÝ BAY (ghi + xem lại telemetry / video) ═══════
+            FlightLogPage {}
         }
     }
 

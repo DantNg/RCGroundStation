@@ -162,12 +162,13 @@ Item {
             visible: telemetry.posValid
             coordinate: QtPositioning.coordinate(telemetry.lat, telemetry.lon)
             anchorPoint.x: 14; anchorPoint.y: 14
+            // xoay item CON (xoay chính sourceItem làm ký hiệu lệch khỏi toạ độ)
             sourceItem: Item {
                 width: 28; height: 28
-                rotation: telemetry.heading
                 Canvas {
                     id: chevron
                     anchors.fill: parent
+                    rotation: telemetry.heading
                     property color fill: telemetry.armed ? Theme.danger : Theme.accent
                     onFillChanged: requestPaint()
                     onPaint: {

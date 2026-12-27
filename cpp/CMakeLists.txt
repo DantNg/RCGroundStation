@@ -48,6 +48,7 @@ set(SOURCES
     src/app/firmware_flasher.cpp
     src/app/map_cache.cpp
     src/app/system_monitor.cpp
+    src/app/flight_recorder.cpp
 
     src/rc/rc_link.cpp
     src/board/board_link.cpp
@@ -112,6 +113,8 @@ qt_add_qml_module(LiteGCS
         qml/BoardRcPage.qml
         qml/VideoSource.qml
         qml/SystemPage.qml
+        qml/FlightLogPage.qml
+        qml/FlightReplay.qml
     RESOURCES
         qml/fonts/JetBrainsMono-Regular.ttf
         qml/fonts/ChakraPetch-Medium.ttf
