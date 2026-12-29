@@ -28,8 +28,8 @@ Item {
             Layout.fillWidth: true
             Text { text: "CẤU HÌNH BO MẠCH · FW " + (board.fwVersion || "—"); color: Theme.dim
                    font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 1 }
-            Item { Layout.fillWidth: true }
-            Text { visible: !board.hasConfig; text: "firmware chưa có lệnh cfg — nạp firmware mới"
+            Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight
+                   text: board.hasConfig ? "" : "chưa đọc được cấu hình từ bo (firmware cũ?)"
                    color: Theme.warn; font.family: Theme.mono; font.pixelSize: 10 }
         }
 

@@ -48,7 +48,7 @@ static void usart_setup(bool tx_on)
     USART1->CR1 = USART_CR1_UE | USART_CR1_RE | USART_CR1_RXNEIE | (tx_on ? USART_CR1_TE : 0);
     gpio_cfg(PI_RX_PORT, PI_RX_PIN, 2, 1, PI_AF);  /* RX, pull-up: idle high with no Pi */
     if (tx_on) gpio_cfg(PI_TX_PORT, PI_TX_PIN, 2, 0, PI_AF);
-    NVIC_SetPriority(USART1_IRQn, 5);
+    NVIC_SetPriority(USART1_IRQn, 1);   /* above the ADC filter IRQ (3): no RX FIFO, a byte every 87 us */
     NVIC_EnableIRQ(USART1_IRQn);
 }
 

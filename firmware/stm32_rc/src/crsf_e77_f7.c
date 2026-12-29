@@ -30,7 +30,7 @@ void crsf_e77_enable(bool en, bool invert)
     USART2->CR3 = 0;
     USART2->CR1 = USART_CR1_UE | USART_CR1_TE;
     gpio_cfg(CRSF_TX_PORT, CRSF_TX_PIN, 2, 0, 7);                        /* AF7 USART2_TX */
-    NVIC_SetPriority(USART2_IRQn, 4);
+    NVIC_SetPriority(USART2_IRQn, 2);
     NVIC_EnableIRQ(USART2_IRQn);
 }
 

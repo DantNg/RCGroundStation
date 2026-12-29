@@ -78,7 +78,7 @@ Rectangle {
             }
 
             Repeater {
-                model: [ { k: "STK", t: root.boardMode ? "TAY CẦM · HIỆU CHỈNH" : "TAY CẦM" }, { k: "SW", t: "CÔNG TẮC" },
+                model: [ { k: "STK", t: "TAY CẦM" }, { k: "SW", t: "CÔNG TẮC" },
                          { k: "CAL", t: "HIỆU CHỈNH" },
                          { k: "CH", t: "KÊNH" }, { k: "CFG", t: "CẤU HÌNH" }, { k: "WIFI", t: "WI-FI" },
                          { k: "FW", t: "NẠP FW" }, { k: "SYS", t: "HỆ THỐNG" },

@@ -28,14 +28,14 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 6
+        spacing: 4
 
         RowLayout {
             Layout.fillWidth: true
-            Text { text: "KÊNH CRSF → DRONE (qua E77)"; color: Theme.dim
+            Text { text: "KÊNH CRSF → DRONE (qua E77) · đổi có hiệu lực ngay · đảo chiều theo nguồn"; color: Theme.dim
                    font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 1 }
-            Item { Layout.fillWidth: true }
-            Text { visible: !board.hasConfig; text: "firmware chưa có lệnh map — nạp firmware mới"
+            Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight
+                   text: board.hasConfig ? "" : "chưa đọc được cấu hình từ bo (firmware cũ?)"
                    color: Theme.warn; font.family: Theme.mono; font.pixelSize: 10 }
             BoardButton { label: "MẶC ĐỊNH AETR"; tint: Theme.sub; fontSize: 10; implicitHeight: 28
                           enabled: page.canEdit && page.map.join() !== page.defMap.join()
@@ -51,7 +51,8 @@ Item {
                 readonly property int us: page.live ? board.channels[src - 1] : 0
                 readonly property bool reversed: (page.inv & (1 << (src - 1))) !== 0
                 Layout.fillWidth: true
-                Layout.preferredHeight: 40
+                Layout.preferredHeight: 30
+                Layout.maximumHeight: 30
                 radius: 6; color: page.picking === index ? "#1a37e0a0" : Theme.panel
                 border.color: page.picking === index ? Theme.accent : Theme.strokeBtn
                 RowLayout {
@@ -62,7 +63,7 @@ Item {
                            font.family: Theme.mono; font.pixelSize: 10 }
                     // nguồn: chạm để đổi
                     Rectangle {
-                        Layout.preferredWidth: 150; Layout.preferredHeight: 30; radius: 5
+                        Layout.preferredWidth: 150; Layout.preferredHeight: 24; radius: 5
                         color: Theme.panelSolid; border.color: page.canEdit ? Theme.accent : Theme.strokeBtn
                         Text { anchors.centerIn: parent; text: page.srcNames[row.src - 1] + "  ▾"
                                color: Theme.text; font.family: Theme.ui; font.pixelSize: 11; font.bold: true }
@@ -85,7 +86,7 @@ Item {
                            text: row.us > 0 ? row.us : "—"; color: Theme.text
                            font.family: Theme.mono; font.pixelSize: 11; font.bold: true }
                     BoardButton { label: row.reversed ? "ĐẢO ✓" : "ĐẢO"; hot: row.reversed
-                                  tint: row.reversed ? Theme.warn : Theme.sub; fontSize: 10; implicitHeight: 30
+                                  tint: row.reversed ? Theme.warn : Theme.sub; fontSize: 10; implicitHeight: 24
                                   enabled: page.canEdit
                                   onActivated: page.send("inv " + row.src + (row.reversed ? " off" : " on")) }
                 }
@@ -110,13 +111,6 @@ Item {
             }
         }
 
-        Text {
-            Layout.fillWidth: true
-            visible: page.picking < 0
-            wrapMode: Text.WordWrap
-            text: "Thay đổi áp dụng ngay cho drone. Một nguồn có thể cấp cho nhiều kênh. Đảo chiều là theo nguồn (cần lái / biến trở / công tắc)."
-            color: Theme.sub; font.family: Theme.ui; font.pixelSize: 10
-        }
         Item { Layout.fillHeight: true }
         BoardSaveBar { Layout.fillWidth: true }
     }
