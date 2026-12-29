@@ -60,10 +60,16 @@ void UpdateManager::readStatus()
         return;
     QString state = o.value(QStringLiteral("state")).toString();
     const QString commit = o.value(QStringLiteral("commit")).toString();
+    QString message = o.value(QStringLiteral("message")).toString();
     // "ready" của chính bản đang chạy = đã mới nhất
     if (state == QLatin1String("ready") && commit == version())
         state = QStringLiteral("uptodate");
-    const QString message = o.value(QStringLiteral("message")).toString();
+    // script báo "mới nhất" khi binary trên đĩa đã build xong commit đó — nhưng app đang chạy
+    // có thể vẫn là bản cũ (kiểm tra lại sau khi build xong): vẫn cần khởi động lại
+    else if (state == QLatin1String("uptodate") && !commit.isEmpty() && commit != version()) {
+        state = QStringLiteral("ready");
+        message = QStringLiteral("Bản %1 đã sẵn sàng").arg(commit);
+    }
     const QString time = o.value(QStringLiteral("time")).toString();
     if (state == m_state && commit == m_commit && message == m_message && time == m_time)
         return;
