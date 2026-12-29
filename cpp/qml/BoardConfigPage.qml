@@ -8,6 +8,7 @@ import GroundCtrl
 Item {
     id: page
     readonly property var cfg: board.config
+    property var ask: null     // hộp xác nhận của RcSettings
     readonly property bool canEdit: board.hasConfig && !telemetry.armed
     function v(k, d) { return page.cfg[k] !== undefined ? page.cfg[k] : d }
     function send(c) { board.command(c); refresh.restart() }
@@ -101,6 +102,13 @@ Item {
                               if (page.confirmOff) { page.confirmOff = false; board.powerOffController() }
                               else { page.confirmOff = true; confirmOffReset.restart() }
                           } }
+            BoardButton { label: "⏻ THOÁT ỨNG DỤNG"; tint: Theme.danger; fontSize: 10
+                          onActivated: {
+                              const body = "Đóng ứng dụng trạm mặt đất: mất telemetry và bản đồ cho tới khi mở lại."
+                                           + (telemetry.armed ? "\n\n⚠ Drone đang ARM — chỉ thoát khi thật cần." : "")
+                              if (page.ask) page.ask("Thoát LiteGCS?", body, "THOÁT", Theme.danger, () => Qt.quit())
+                              else Qt.quit()
+                          } }
             BoardButton { label: page.confirmDefaults ? "BẤM LẦN NỮA ĐỂ XOÁ" : "VỀ MẶC ĐỊNH"; tint: Theme.danger
                           enabled: page.canEdit; fontSize: 10
                           onActivated: {
@@ -108,12 +116,14 @@ Item {
                               else { page.confirmDefaults = true; confirmReset.restart() }
                           } }
             Text { Layout.fillWidth: true; wrapMode: Text.WordWrap
+                   elide: Text.ElideRight; maximumLineCount: 2
                    text: telemetry.armed ? "⚠ Drone đang ARM — chỉ tắt tay điều khiển khi thật cần."
-                         : "Tắt: Pi tắt máy an toàn rồi STM32 nhả pin. Về mặc định xoá cả hiệu chỉnh và thứ tự kênh (chỉ trong RAM tới khi LƯU)."
+                         : "TẮT: Pi tắt máy an toàn rồi STM32 nhả pin. MẶC ĐỊNH xoá cả hiệu chỉnh và thứ tự kênh (tới khi LƯU)."
                    color: Theme.sub; font.family: Theme.ui; font.pixelSize: 10 }
         }
 
         Item { Layout.fillHeight: true }
+        SoftwareRow { Layout.fillWidth: true; ask: page.ask }
         BoardSaveBar { Layout.fillWidth: true }
     }
 
@@ -127,7 +137,7 @@ Item {
         property int step: 1
         signal change(int x)
         Layout.fillWidth: true
-        Layout.preferredHeight: 38
+        Layout.preferredHeight: 34
         radius: 6; color: Theme.panel; border.color: Theme.strokeBtn
         RowLayout {
             anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 6; spacing: 6
@@ -150,7 +160,7 @@ Item {
         property bool on: false
         signal change(bool o)
         Layout.fillWidth: true
-        Layout.preferredHeight: 38
+        Layout.preferredHeight: 34
         radius: 6; color: Theme.panel; border.color: Theme.strokeBtn
         RowLayout {
             anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 6; spacing: 6

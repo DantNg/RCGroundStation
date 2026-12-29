@@ -116,6 +116,7 @@ qt_add_qml_module(LiteGCS
         qml/BoardSwitchPage.qml
         qml/BoardChannelPage.qml
         qml/BoardConfigPage.qml
+        qml/SoftwareRow.qml
         qml/VideoSource.qml
         qml/SystemPage.qml
         qml/FlightLogPage.qml
