@@ -1,4 +1,4 @@
-// Thanh trạng thái trên (38px) — logo, ARM, MODE, T+, RF, GPS, RC, pin tay cầm + drone, ↻ LINK, ⚙.
+// Thanh trạng thái trên (38px) — logo, ARM, MODE, T+, RF, GPS, RC, pin tay cầm, ↻ LINK, ⚙.
 // Bám mockup: nền gradient, viền dưới, chữ Chakra Petch + số JetBrains Mono.
 import QtQuick
 import QtQuick.Layouts
@@ -154,19 +154,13 @@ Rectangle {
 
         VSep {}
 
-        // ── pin: tay điều khiển (MCU bo mạch) + drone (SYS_STATUS) ──────────
+        // ── pin tay điều khiển (MCU bo mạch); pin drone nằm ở ô BATTERY dưới đáy ──
         BatteryBadge {
             Layout.alignment: Qt.AlignVCenter
             kind: "rc"
             pct: board.connected ? board.batteryPct : -1
             usb: board.connected && board.batteryState === 0
             crit: board.connected && board.batteryState === 3
-        }
-        BatteryBadge {
-            Layout.alignment: Qt.AlignVCenter
-            kind: "drone"
-            pct: telemetry.connected ? telemetry.battPct : -1
-            volt: telemetry.connected ? telemetry.battVolt : 0
         }
 
         // ── có bản mới đã build sẵn (tools/pi/litegcs-update.sh) ───────────

@@ -54,9 +54,16 @@ Rectangle {
                valueColor: !telemetry.radioValid ? Theme.danger
                            : telemetry.radioQuality > 45 ? Theme.text : Theme.warn }
         Tile { label: "BATTERY"; last: true
-               value: (telemetry.battPct < 0 ? "—" : telemetry.battPct + "%"); unit: ""
-               sub: telemetry.battVolt.toFixed(1) + "V · " + telemetry.battCurrent.toFixed(1) + "A"
-               valueColor: telemetry.battPct > 50 ? Theme.accent
+               readonly property bool live: telemetry.connected && telemetry.battVolt > 0
+               value: !live ? "—"
+                      : telemetry.battPct >= 0 ? telemetry.battPct + "%"
+                      : telemetry.battVolt.toFixed(1) + "V"
+               unit: ""
+               sub: !live ? (telemetry.connected ? "CHƯA CÓ DỮ LIỆU PIN" : "CHƯA CÓ DRONE")
+                    : telemetry.battVolt.toFixed(1) + "V · " + telemetry.battCurrent.toFixed(1) + "A"
+               valueColor: !live ? Theme.danger
+                           : telemetry.battPct < 0 ? Theme.text
+                           : telemetry.battPct > 50 ? Theme.accent
                            : (telemetry.battPct > 22 ? Theme.warn : Theme.danger) }
     }
 
