@@ -22,7 +22,11 @@ Rectangle {
     signal closeRequested()
 
     // bo v1.5 (firmware stm32_rc) chỉ có tab TAY CẦM; RC_STATE cũ thì CÔNG TẮC
-    property string tab: board.rcConnected && !rc.connected ? "STK" : "SW"
+    // bo mạch firmware stm32_rc (v1.5 / v1_flip) thay cho bo RC cũ: các tab CÔNG TẮC / KÊNH /
+    // CẤU HÌNH dùng trang riêng nói chuyện với `board`; HIỆU CHỈNH gộp vào TAY CẦM.
+    readonly property bool boardMode: board.rcConnected && !rc.connected
+    property string tab: boardMode ? "STK" : "SW"
+    onBoardModeChanged: if (boardMode && tab === "CAL") tab = "STK"
     readonly property var swNames: ["SA", "SB", "SC", "SD"]
     readonly property var posNames: ["LOW", "MID", "HIGH"]
     readonly property var adcNames: ["LH", "LV", "RH", "RV", "SB", "SC"]
@@ -74,10 +78,11 @@ Rectangle {
             }
 
             Repeater {
-                model: [ { k: "STK", t: "TAY CẦM" }, { k: "SW", t: "CÔNG TẮC" }, { k: "CAL", t: "HIỆU CHỈNH" },
+                model: [ { k: "STK", t: root.boardMode ? "TAY CẦM · HIỆU CHỈNH" : "TAY CẦM" }, { k: "SW", t: "CÔNG TẮC" },
+                         { k: "CAL", t: "HIỆU CHỈNH" },
                          { k: "CH", t: "KÊNH" }, { k: "CFG", t: "CẤU HÌNH" }, { k: "WIFI", t: "WI-FI" },
                          { k: "FW", t: "NẠP FW" }, { k: "SYS", t: "HỆ THỐNG" },
-                         { k: "LOG", t: "NHẬT KÝ BAY" } ]
+                         { k: "LOG", t: "NHẬT KÝ BAY" } ].filter(t => !(root.boardMode && t.k === "CAL"))
                 delegate: Rectangle {
                     required property var modelData
                     readonly property bool sel: root.tab === modelData.k
@@ -95,7 +100,7 @@ Rectangle {
 
             // còn thay đổi chưa lưu flash (cờ dirty) — chạm để tới CẤU HÌNH
             Rectangle {
-                visible: rc.connected && rc.dirty
+                visible: (rc.connected && rc.dirty) || (root.boardMode && board.dirty)
                 implicitHeight: 34; implicitWidth: dirtyTxt.implicitWidth + 18; radius: 6
                 color: "#26ffb020"; border.color: Theme.warn
                 Text { id: dirtyTxt; anchors.centerIn: parent; text: "● CHƯA LƯU"
@@ -156,7 +161,11 @@ Rectangle {
         StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: ["STK", "SW", "CAL", "CH", "CFG", "WIFI", "FW", "SYS", "LOG"].indexOf(root.tab)
+            currentIndex: root.boardMode && root.tab === "SW" ? 9
+                          : root.boardMode && root.tab === "CH" ? 10
+                          : root.boardMode && root.tab === "CFG" ? 11
+                          : root.boardMode && root.tab === "CAL" ? 0
+                          : ["STK", "SW", "CAL", "CH", "CFG", "WIFI", "FW", "SYS", "LOG"].indexOf(root.tab)
 
             // ════════ TAY CẦM (bo v1.5: cần lái / công tắc / hiệu chỉnh) ════
             BoardRcPage {}
@@ -732,6 +741,11 @@ Rectangle {
                         color: rc.messageError ? Theme.dangerSoft : Theme.sub
                         font.family: Theme.ui; font.pixelSize: 11
                     }
+                    ActBtn { label: "⏻ TẮT TAY ĐIỀU KHIỂN"; tint: Theme.danger
+                             onActivated: confirm.ask("Tắt tay điều khiển?",
+                                                      "Pi tắt máy an toàn rồi bo mạch nhả pin. Bật lại bằng cách giữ nút nguồn 3 s."
+                                                      + (telemetry.armed ? "\n\n⚠ Drone đang ARM — chỉ tắt khi thật cần." : ""),
+                                                      "TẮT", Theme.danger, () => board.powerOffController()) }
                     // thoát ứng dụng — chỉ đặt trong cài đặt để không lỡ chạm khi đang bay
                     ActBtn { label: "⏻ THOÁT ỨNG DỤNG"; tint: Theme.danger
                              onActivated: confirm.ask("Thoát LiteGCS?",
@@ -752,6 +766,11 @@ Rectangle {
 
             // ════════ NHẬT KÝ BAY (ghi + xem lại telemetry / video) ═══════
             FlightLogPage {}
+
+            // ════════ bo mạch firmware stm32_rc: CÔNG TẮC / KÊNH / CẤU HÌNH (9, 10, 11) ═══
+            BoardSwitchPage {}
+            BoardChannelPage {}
+            BoardConfigPage {}
         }
     }
 

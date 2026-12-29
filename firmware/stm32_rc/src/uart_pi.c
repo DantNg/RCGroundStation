@@ -3,8 +3,29 @@
 #include "config.h"
 #include "crc8.h"
 #include "crsf_e77.h"
-#include "stm32f4xx_hal.h"
+#include "mcu.h"
 #include <string.h>
+
+/* F4 USART: SR/DR. F7 USART: ISR/RDR/TDR, errors cleared through ICR. */
+#ifdef BOARD_V1F
+#define U_SR()        (USART1->ISR)
+#define U_RXNE        USART_ISR_RXNE
+#define U_TXE         USART_ISR_TXE
+#define U_ERR         (USART_ISR_ORE | USART_ISR_FE | USART_ISR_NE)
+#define U_READ()      ((uint8_t)USART1->RDR)
+#define U_WRITE(b)    (USART1->TDR = (b))
+#define U_CLR_ERR()   (USART1->ICR = USART_ICR_ORECF | USART_ICR_FECF | USART_ICR_NCF)
+#define PI_AF         7u
+#else
+#define U_SR()        (USART1->SR)
+#define U_RXNE        USART_SR_RXNE
+#define U_TXE         USART_SR_TXE
+#define U_ERR         (USART_SR_ORE | USART_SR_FE | USART_SR_NE)
+#define U_READ()      ((uint8_t)USART1->DR)
+#define U_WRITE(b)    (USART1->DR = (b))
+#define U_CLR_ERR()   ((void)0)                   /* SR read + DR read clears them */
+#define PI_AF         7u
+#endif
 
 uart_pi_stats_t g_uart_stats;
 
@@ -25,8 +46,8 @@ static void usart_setup(bool tx_on)
     USART1->CR2 = 0;
     USART1->CR3 = 0;
     USART1->CR1 = USART_CR1_UE | USART_CR1_RE | USART_CR1_RXNEIE | (tx_on ? USART_CR1_TE : 0);
-    gpio_cfg(GPIOA, 10, 2, 1, 7);                  /* RX, pull-up: idle high with no Pi */
-    if (tx_on) gpio_cfg(GPIOA, 9, 2, 0, 7);
+    gpio_cfg(PI_RX_PORT, PI_RX_PIN, 2, 1, PI_AF);  /* RX, pull-up: idle high with no Pi */
+    if (tx_on) gpio_cfg(PI_TX_PORT, PI_TX_PIN, 2, 0, PI_AF);
     NVIC_SetPriority(USART1_IRQn, 5);
     NVIC_EnableIRQ(USART1_IRQn);
 }
@@ -41,12 +62,17 @@ static void apply_pins(void)
     tx_h = tx_t = 0;
     rx_h = rx_t = 0;
     if (!bus_on) {
+#ifndef BOARD_V1F
         crsf_e77_enable(false, false);
+#endif
         if (RCC->APB2ENR & RCC_APB2ENR_USART1EN) USART1->CR1 = 0;
-        gpio_cfg(GPIOA, 9, 0, 0, 0);               /* high impedance */
-        gpio_cfg(GPIOA, 10, 0, 0, 0);
+        gpio_cfg(PI_TX_PORT, PI_TX_PIN, 0, 0, 0);  /* high impedance */
+        gpio_cfg(PI_RX_PORT, PI_RX_PIN, 0, 0, 0);
         return;
     }
+#ifdef BOARD_V1F
+    usart_setup(true);                              /* the E77 has its own USART (crsf_e77_f7.c) */
+#else
     if (mode == UART_MODE_E77) {
         usart_setup(false);
         crsf_e77_enable(true, g_cfg.crsf_invert);   /* PA9 becomes a timer-driven GPIO */
@@ -54,18 +80,25 @@ static void apply_pins(void)
         crsf_e77_enable(false, false);
         usart_setup(true);
     }
+#endif
 }
+
+#ifdef BOARD_V1F
+#define MODE_MAX UART_MODE_TEXT        /* CRSF to the E77 runs all the time on its own USART */
+#else
+#define MODE_MAX UART_MODE_E77
+#endif
 
 void uart_pi_init(uint8_t m)
 {
-    mode = m > UART_MODE_E77 ? UART_MODE_BIN : m;
+    mode = m > MODE_MAX ? UART_MODE_BIN : m;
     bus_on = false;
     apply_pins();
 }
 
 void uart_pi_set_mode(uint8_t m)
 {
-    if (m > UART_MODE_E77) m = UART_MODE_BIN;
+    if (m > MODE_MAX) m = UART_MODE_BIN;
     if (m == mode) return;
     mode = m;
     apply_pins();
@@ -84,17 +117,20 @@ uint8_t uart_pi_mode(void) { return mode; }
 
 void USART1_IRQHandler(void)
 {
-    uint32_t sr = USART1->SR;
-    if (sr & (USART_SR_RXNE | USART_SR_ORE | USART_SR_FE | USART_SR_NE)) {
-        uint8_t d = (uint8_t)USART1->DR;
-        if (sr & (USART_SR_ORE | USART_SR_FE | USART_SR_NE)) g_uart_stats.rx_line_err++;
-        if (sr & USART_SR_RXNE) {
+    uint32_t sr = U_SR();
+    if (sr & (U_RXNE | U_ERR)) {
+        if (sr & U_ERR) { g_uart_stats.rx_line_err++; U_CLR_ERR(); }
+        if (sr & U_RXNE) {
+            uint8_t d = U_READ();
             uint16_t n = (uint16_t)((rx_h + 1u) % RXN);
             if (n != rx_t) { rxb[rx_h] = d; rx_h = n; }
         }
+#ifndef BOARD_V1F
+        else (void)U_READ();
+#endif
     }
-    if ((USART1->CR1 & USART_CR1_TXEIE) && (sr & USART_SR_TXE)) {
-        if (tx_t != tx_h) { USART1->DR = txb[tx_t]; tx_t = (uint16_t)((tx_t + 1u) % TXN); }
+    if ((USART1->CR1 & USART_CR1_TXEIE) && (sr & U_TXE)) {
+        if (tx_t != tx_h) { U_WRITE(txb[tx_t]); tx_t = (uint16_t)((tx_t + 1u) % TXN); }
         else USART1->CR1 &= ~USART_CR1_TXEIE;
     }
 }

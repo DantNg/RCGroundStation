@@ -12,6 +12,7 @@ typedef struct {
     bat_state_t state;
     bool imbalance;         /* > 200 mV between cells */
     bool auto_off_fired;
+    bool mid_ok;            /* middle tap reading plausible (else cells = pack / 2) */
 } battery_t;
 
 extern battery_t g_bat;

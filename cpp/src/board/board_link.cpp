@@ -3,6 +3,7 @@
 #include <QDateTime>
 #include <QFile>
 #include <QHostAddress>
+#include <QProcess>
 #include <QSerialPort>
 #include <QTimer>
 #include <QUdpSocket>
@@ -182,6 +183,19 @@ void BoardLink::command(const QString &line)
     if (cmd.isEmpty())
         return;
     m_console += QStringLiteral("> ") + QString::fromLatin1(cmd) + QLatin1Char('\n');
+    // lệnh đổi cài đặt (chỉ trong RAM tới khi "save")
+    static const char *const kChanging[] = { "inv ", "deadband ", "map ", "rate ", "crsf inv", "bat cal", "bat cellcal",
+                                             "bat low", "bat crit", "autooff ", "nopi ", "cal center", "cal done",
+                                             "cal reset", "defaults" };
+    for (const char *k : kChanging) {
+        if (cmd.startsWith(k)) {
+            if (!m_dirty) {
+                m_dirty = true;
+                emit configChanged();
+            }
+            break;
+        }
+    }
     if (m_console.size() > kConsoleMax)
         m_console = m_console.right(kConsoleMax);
     emit consoleChanged();
@@ -250,10 +264,88 @@ void BoardLink::handleFrame(quint8 type, const QByteArray &p)
     else if (type == kTypeRc && p.size() >= 30)
         handleRc(p);
     else if (type == kTypeText && !p.isEmpty()) {
-        m_console += QString::fromLatin1(p).remove(QLatin1Char('\r'));
-        if (m_console.size() > kConsoleMax)
-            m_console = m_console.right(kConsoleMax);
-        emit consoleChanged();
+        m_textLine += QString::fromLatin1(p).remove(QLatin1Char('\r'));
+        bool shown = false;
+        int nl;
+        while ((nl = m_textLine.indexOf(QLatin1Char('\n'))) >= 0) {
+            const QString line = m_textLine.left(nl);
+            m_textLine.remove(0, nl + 1);
+            const bool cfg = line.startsWith(QLatin1String("cfg ")) || line.startsWith(QLatin1String("cfgcal "));
+            if (cfg)
+                parseTextLine(line);
+            if ((cfg || line.startsWith(QLatin1String("unknown 'cfg'"))) && m_quietCfg > 0) {
+                --m_quietCfg;
+                continue;
+            }
+            if (line == QLatin1String("saved") && m_dirty) {
+                m_dirty = false;
+                emit configChanged();
+            }
+            m_console += line + QLatin1Char('\n');
+            shown = true;
+        }
+        if (m_textLine.size() > 400)  // không có xuống dòng: hiện luôn
+            m_console += std::exchange(m_textLine, QString()), shown = true;
+        if (shown) {
+            if (m_console.size() > kConsoleMax)
+                m_console = m_console.right(kConsoleMax);
+            emit consoleChanged();
+        }
+    }
+}
+
+void BoardLink::powerOffController()
+{
+    if (m_connected)
+        command(QStringLiteral("power off"));
+#ifdef Q_OS_LINUX
+    // để STM32 kịp nhận lệnh rồi mới tắt hệ điều hành
+    QTimer::singleShot(1500, this, [] {
+        if (!QProcess::startDetached(QStringLiteral("systemctl"), {QStringLiteral("--no-ask-password"), QStringLiteral("poweroff")}))
+            QProcess::startDetached(QStringLiteral("sudo"), {QStringLiteral("-n"), QStringLiteral("/sbin/poweroff")});
+    });
+#endif
+}
+
+void BoardLink::refreshConfig()
+{
+    m_quietCfg = 2;
+    sendFrame(kTypeCmd, QByteArrayLiteral("cfg"));
+}
+
+void BoardLink::parseTextLine(const QString &line)
+{
+    QVariantMap c = m_config;
+    const QStringList parts = line.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    if (parts.value(0) == QLatin1String("cfg")) {
+        for (int i = 1; i < parts.size(); ++i) {
+            const int eq = parts[i].indexOf(QLatin1Char('='));
+            if (eq <= 0)
+                continue;
+            const QString k = parts[i].left(eq), v = parts[i].mid(eq + 1);
+            if (k == QLatin1String("map")) {
+                QVariantList m;
+                for (const QString &x : v.split(QLatin1Char(',')))
+                    m << x.toInt();
+                if (m.size() == 8)
+                    c.insert(k, m);
+            } else {
+                c.insert(k, v.toInt());
+            }
+        }
+    } else if (parts.value(0) == QLatin1String("cfgcal") && parts.size() >= 7) {
+        QVariantList cal;
+        for (int i = 1; i <= 6; ++i) {
+            QVariantList a;
+            for (const QString &x : parts[i].split(QLatin1Char(',')))
+                a << x.toInt();
+            cal << QVariant(a);
+        }
+        c.insert(QStringLiteral("cal"), cal);
+    }
+    if (c != m_config) {
+        m_config = c;
+        emit configChanged();
     }
 }
 
@@ -282,6 +374,7 @@ void BoardLink::handleStatus(const QByteArray &p)
     if (!m_connected) {
         m_connected = true;
         emit linkChanged();
+        refreshConfig();   // firmware mới trả "cfg …", firmware cũ trả "unknown"
     }
 
     m_packMv = le16(p, 0);

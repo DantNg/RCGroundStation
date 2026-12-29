@@ -17,7 +17,7 @@ typedef struct {
     uint16_t   size;
     uint16_t   version;
     axis_cal_t axis[N_AXES];
-    uint8_t    invert;          /* bit i = axis i reversed */
+    uint8_t    invert;          /* bit i = axis i reversed (0-5), bit 6 SW1, bit 7 SW2 */
     uint8_t    uart_mode;       /* UART_MODE_* */
     uint8_t    crsf_invert;     /* E77 JR pin5: 1 = inverted line (idle low) */
     uint8_t    no_pi;           /* fast power-off when no Pi was seen */
@@ -28,6 +28,9 @@ typedef struct {
     uint16_t   cell_crit_mv;
     uint16_t   vbat_scale;      /* 10000 = nominal divider */
     uint16_t   vcell_scale;
+    uint8_t    chmap[8];        /* v2: CRSF CH k+1 = g_in.ch[chmap[k]] (0..7) */
+    uint8_t    aux3;            /* v3: bit 0 AUX1, bit 1 AUX2 = 3-position switch (low / mid / high) */
+    uint8_t    pad[3];
     uint32_t   crc;
 } config_t;
 
@@ -35,5 +38,7 @@ extern config_t g_cfg;
 extern bool g_cfg_from_flash;
 
 void config_defaults(config_t *c);
+void config_default_map(uint8_t m[8]);
+bool config_map_valid(const uint8_t m[8]);
 void config_load(void);
 bool config_save(void);

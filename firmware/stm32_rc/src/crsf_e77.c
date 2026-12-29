@@ -1,7 +1,7 @@
 #include "crsf_e77.h"
 #include "board.h"
 #include "crsf_pack.h"
-#include "stm32f4xx_hal.h"
+#include "mcu.h"
 
 #define BAUD       400000u
 #define FRAME_LEN  CRSF_RC_FRAME_LEN

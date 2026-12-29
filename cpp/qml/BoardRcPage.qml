@@ -15,9 +15,17 @@ Item {
 
     readonly property var names: ["CẦN TRÁI ↔", "CẦN TRÁI ↕", "CẦN PHẢI ↔", "CẦN PHẢI ↕",
                                   "BIẾN TRỞ 1", "BIẾN TRỞ 2", "CÔNG TẮC 1", "CÔNG TẮC 2"]
-    readonly property var funcs: ["CH4 YAW", "CH3 THR", "CH1 ROLL", "CH2 PITCH",
-                                  "CH7", "CH8", "CH5", "CH6"]
+    // kênh CRSF nhận từng nguồn, theo thứ tự "map" của firmware (mặc định AETR)
+    readonly property var chShort: ["ROLL", "PITCH", "THR", "YAW", "", "", "", ""]
+    readonly property var chMap: board.config.map || [3, 4, 2, 1, 7, 8, 5, 6]
+    readonly property var funcs: [0, 1, 2, 3, 4, 5, 6, 7].map(i => {
+        const k = page.chMap.indexOf(i + 1)
+        return k < 0 ? "—" : ("CH" + (k + 1) + " " + page.chShort[k]).trim()
+    })
     readonly property bool live: board.rcConnected
+    readonly property int aux3: board.config.aux3 !== undefined ? board.config.aux3 : 0
+    readonly property var names3: [0, 1, 2, 3, 4, 5, 6, 7].map(i =>
+        i >= 4 && i < 6 && (page.aux3 & (1 << (i - 4))) ? "CÔNG TẮC 3VT " + (i - 3) : page.names[i])
     function ch(i) { return live ? board.channels[i] : 1500 }
     function rawOf(i) { return live && i < 6 ? board.raw[i] : -1 }
     function swOn(bit) { return live && (board.switches & (1 << bit)) !== 0 }
@@ -94,7 +102,7 @@ Item {
                     ChannelBar {
                         required property int index
                         Layout.fillWidth: true
-                        name: page.names[index]
+                        name: page.names3[index]
                         func: page.funcs[index]
                         us: page.ch(index)
                         raw: page.rawOf(index)

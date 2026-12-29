@@ -1,6 +1,5 @@
 #pragma once
-#include "stm32f4xx.h"
-#include "stm32f4xx_hal.h"
+#include "mcu.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

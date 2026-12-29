@@ -31,6 +31,7 @@
 #include <QObject>
 #include <QString>
 #include <QVariantList>
+#include <QVariantMap>
 
 class QSerialPort;
 class QTimer;
@@ -61,6 +62,13 @@ class BoardLink : public QObject {
     Q_PROPERTY(QVariantList raw READ raw NOTIFY rcChanged)            // 6 × 0..4095
     Q_PROPERTY(int switches READ switches NOTIFY rcChanged)           // bit 0 SW1, 1 SW2, 2 KEY, 3 nguồn
     Q_PROPERTY(QString console READ console NOTIFY consoleChanged)    // trả lời lệnh (TEXT)
+    // Cấu hình firmware (trả lời lệnh "cfg", fw có lệnh map/cfg — bo v1_flip trở lên):
+    //   inv db rate crsfinv autooff nopi low crit vs flash (int), map (list 8 × 1..8),
+    //   cal (list 6 × [min, center, max]). Rỗng = firmware cũ chưa có lệnh "cfg".
+    Q_PROPERTY(QVariantMap config READ config NOTIFY configChanged)
+    Q_PROPERTY(bool hasConfig READ hasConfig NOTIFY configChanged)
+    // đã đổi cài đặt trên STM32 (RAM) mà chưa "save" vào flash
+    Q_PROPERTY(bool dirty READ dirty NOTIFY configChanged)
 
 public:
     explicit BoardLink(const QString &portName, QObject *parent = nullptr);
@@ -83,6 +91,17 @@ public:
     QVariantList raw() const { return m_raw; }
     int switches() const { return m_switches; }
     QString console() const { return m_console; }
+    QVariantMap config() const { return m_config; }
+    bool hasConfig() const { return !m_config.isEmpty(); }
+    bool dirty() const { return m_dirty; }
+
+    // Hỏi lại cấu hình (gửi "cfg", không ghi vào console).
+    Q_INVOKABLE void refreshConfig();
+
+    // Tắt cả tay điều khiển: báo STM32 "power off" (như giữ nút 6 s → kéo GPIO17 cho Pi tắt
+    // máy, chờ Pi dừng hẳn rồi nhả pin), đồng thời tự chạy poweroff trên Pi. Không có STM32
+    // thì firmware vẫn nhả pin sau khi thấy Pi đã dừng (PI_RUNNING) 5 s.
+    Q_INVOKABLE void powerOffController();
 
     // Gửi một dòng lệnh console tới STM32 (vd "cal start", "save"); trả lời về `console`.
     Q_INVOKABLE void command(const QString &line);
@@ -99,6 +118,7 @@ signals:
     void statusChanged();
     void rcChanged();
     void consoleChanged();
+    void configChanged();
 
 private:
     void tryOpen();
@@ -112,6 +132,7 @@ private:
     void handleRc(const QByteArray &p);
     void checkAlive();
     void sendFrame(quint8 type, const QByteArray &payload);
+    void parseTextLine(const QString &line);
 
     QString m_portName;
     bool m_udpMode = false;
@@ -144,6 +165,10 @@ private:
     QVariantList m_raw;
     int m_switches = 0;
     QString m_console;
+    QString m_textLine;    // dòng TEXT chưa trọn
+    QVariantMap m_config;
+    int m_quietCfg = 0;
+    bool m_dirty = false;    // số dòng cfg/cfgcal sắp tới không ghi vào console
 };
 
 } // namespace gcs::board

@@ -22,6 +22,7 @@ bool inputs_pi_running_raw(void);
 /* calibration */
 void cal_start(void);
 int  cal_center(void);           /* returns number of axes accepted */
+int8_t cal_result(int i);        /* after cal_center: 0 kept (not moved), 1 taken, 2 taken, no spring */
 void cal_cancel(void);
 bool cal_active(void);
 const char *axis_name(int i);

@@ -111,6 +111,11 @@ qt_add_qml_module(LiteGCS
         qml/FirmwarePage.qml
         qml/SplashScreen.qml
         qml/BoardRcPage.qml
+        qml/BoardButton.qml
+        qml/BoardSaveBar.qml
+        qml/BoardSwitchPage.qml
+        qml/BoardChannelPage.qml
+        qml/BoardConfigPage.qml
         qml/VideoSource.qml
         qml/SystemPage.qml
         qml/FlightLogPage.qml

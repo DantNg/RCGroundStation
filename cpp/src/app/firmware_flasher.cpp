@@ -157,7 +157,11 @@ QString FirmwareFlasher::buildConfig(const QString &target) const
     } else {
         c << QStringLiteral("source [find target/%1.cfg]")
                  .arg(m_family == QLatin1String("f4") ? "stm32f4x" : "stm32f7x")
-          << QStringLiteral("reset_config none separate"); // NRST của STM32 không nối tới Pi
+          << QStringLiteral("reset_config none separate") // NRST của STM32 không nối tới Pi
+          // stm32f7x.cfg đổi "adapter speed" khi reset — driver linuxgpiod không hỗ trợ,
+          // lỗi đó làm bước reset sau khi nạp hỏng (chip đứng yên tới khi tắt nguồn)
+          << QStringLiteral("$_TARGETNAME configure -event reset-start {}")
+          << QStringLiteral("$_TARGETNAME configure -event reset-init {}");
     }
     return c.join(QLatin1Char('\n')) + QLatin1Char('\n');
 }

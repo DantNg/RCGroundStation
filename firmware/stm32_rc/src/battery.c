@@ -28,6 +28,11 @@ void battery_tick_10ms(uint32_t now)
     f_mid  += (int32_t)((m << 4) - f_mid) / 8;
     p = f_pack >> 4; m = f_mid >> 4;
 
+    /* Middle tap sanity: ADC at the rail (R26 missing, tap open) or a cell outside 25..75 % of the pack
+     * is a wiring fault, not a dead cell. Then judge the pack as two equal cells instead of shutting down. */
+    g_bat.mid_ok = adc_raw(AIN_VCELL) < 4050u && m * 4u > p && m * 4u < p * 3u;
+    if (!g_bat.mid_ok) m = p / 2u;
+
     g_bat.pack_mv = (uint16_t)p;
     g_bat.cell1_mv = (uint16_t)(m < p ? m : p);
     g_bat.cell2_mv = (uint16_t)(p > m ? p - m : 0);
@@ -41,7 +46,7 @@ void battery_tick_10ms(uint32_t now)
     }
     uint16_t c = g_bat.min_cell_mv;
     int d = (int)g_bat.cell1_mv - (int)g_bat.cell2_mv;
-    g_bat.imbalance = d > 200 || d < -200;
+    g_bat.imbalance = g_bat.mid_ok && (d > 200 || d < -200);
 
     bool below_low = c < g_cfg.cell_low_mv;
     bool below_crit = c < g_cfg.cell_crit_mv;

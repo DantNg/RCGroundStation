@@ -1,8 +1,8 @@
-/* RC Controller v1.5 - STM32F401 (Black Pill) firmware.
+/* RC Controller firmware: v1.5 (STM32F401 Black Pill) and v1-flip (STM32F722, BOARD_V1F).
  * Power latch + Pi power/shutdown handshake, sticks/pots/switches, 2S battery monitor, low-battery LED,
  * binary link to the Pi on USART1, USB CDC test console, optional CRSF straight to the E77. */
 #include "board.h"
-#include "stm32f4xx_hal.h"
+#include "mcu.h"
 #include "adc.h"
 #include "app.h"
 #include "battery.h"
@@ -77,7 +77,11 @@ static void send_status(void)
     uint32_t t = HAL_GetTick();
     p[12] = (uint8_t)t; p[13] = (uint8_t)(t >> 8); p[14] = (uint8_t)(t >> 16); p[15] = (uint8_t)(t >> 24);
     put16(p + 16, FW_VERSION_NUM);
+#ifdef BOARD_V1F
+    put16(p + 18, (uint16_t)(adc_mv(AIN_ISENSE) * 2u));   /* Pi current, mA (INA180A2 x50, 10 mOhm) */
+#else
     p[18] = p[19] = 0;
+#endif
     uart_pi_send_frame(PF_STATUS, p, sizeof p);
 }
 
@@ -139,6 +143,26 @@ static void leds(uint32_t now)
     pin_write(LED_BP_PORT, LED_BP_PIN, !bp);
 }
 
+#ifdef BOARD_V1F
+/* CRSF channel order for the E77 (mode 2, AETR), same as crsf_bridge.py --map 2,3,1,0,6,7,4,5:
+ * CH1 roll = JR_H, CH2 pitch = JR_V, CH3 throttle = JL_V, CH4 yaw = JL_H, CH5 SW1, CH6 SW2, CH7 AUX1, CH8 AUX2 */
+/* order comes from g_cfg.chmap ("map" console command) */
+static bool crsf_on;
+
+static void crsf_tick(bool bus)
+{
+    bool want = bus && power_state() == PW_ON;
+    if (want != crsf_on) { crsf_on = want; crsf_e77_enable(want, g_cfg.crsf_invert); }
+    if (!crsf_on) return;
+    uint16_t us[N_CH];
+    for (int i = 0; i < N_CH; i++) us[i] = g_in.ch[g_cfg.chmap[i] & 7u];
+    crsf_e77_send(us, N_CH);
+}
+void app_crsf_apply(void) { if (crsf_on) crsf_e77_enable(true, g_cfg.crsf_invert); }
+#else
+void app_crsf_apply(void) { if (uart_pi_mode() == UART_MODE_E77) crsf_e77_enable(true, g_cfg.crsf_invert); }
+#endif
+
 static void poll_consoles(void)
 {
     int c;
@@ -158,8 +182,11 @@ int main(void)
     bool warm = !(g_reset_flags & (RCC_CSR_PORRSTF | RCC_CSR_BORRSTF));
     power_in_t pin = { inputs_pwr_btn_raw(), inputs_pi_running_raw() };
     power_init(pin, 0);
-    if (warm && g_noinit.magic == NOINIT_MAGIC && g_noinit.was_on && power_state() != PW_ON)
+    /* soft reset / back from DFU: keep the system on if it was on, or if the latch was held when
+     * the DFU jump was made (e.g. forced on with "pin hold on" during a shutdown) */
+    if (warm && g_noinit.magic == NOINIT_MAGIC && (g_noinit.was_on || g_noinit.hold) && power_state() != PW_ON)
         power_resume_on(0);
+    g_noinit.hold = 0;
     g_noinit.magic = NOINIT_MAGIC;
     g_noinit.dfu = 0;
     apply_outputs(power_tick(pin, 0));
@@ -197,6 +224,9 @@ int main(void)
             if (!pin_out_get(PI_EN_PORT, PI_EN_PIN)) t_5v_on = 0;
             else if (!t_5v_on) t_5v_on = now | 1u;
             uart_pi_bus_enable(t_5v_on && now - t_5v_on >= 1500u);
+#ifdef BOARD_V1F
+            crsf_tick(uart_pi_bus_on());               /* 100 Hz to the E77 */
+#endif
             if (t_shdn_test) {
                 if (now - t_shdn_test < 1000u) g_ovr.shdn = 1;
                 else { g_ovr.shdn = -1; t_shdn_test = 0; }
