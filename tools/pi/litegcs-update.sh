@@ -109,6 +109,22 @@ if [ "$NEW" != "$OLD" ]; then
 	fi
 fi
 
+# Firmware có sẵn trong repo → thư mục tab NẠP FW đọc (~/firmware/e77). Chỉ chép file
+# mới / đã đổi, không xoá file người dùng tự bỏ vào.
+sync_firmware() {
+	local dst="$HOME/firmware/e77" f n=0
+	mkdir -p "$dst"
+	for f in "$REPO"/firmware/E77/*/*.hex "$REPO"/firmware/E77/*.hex; do
+		[ -f "$f" ] || continue
+		if ! cmp -s "$f" "$dst/$(basename "$f")"; then
+			cp -f "$f" "$dst/" && n=$((n + 1))
+		fi
+	done
+	[ "$n" -gt 0 ] && echo "$(date '+%F %T') firmware E77: chép $n file vào $dst" >> "$LOG"
+	return 0
+}
+sync_firmware
+
 HEAD_FULL="$(git rev-parse HEAD)"
 HEAD_SHORT="$(git rev-parse --short=7 HEAD)"
 if [ -x "$REPO/cpp/build/LiteGCS" ] && [ "$(cat "$BUILT" 2>/dev/null)" = "$HEAD_FULL" ]; then
